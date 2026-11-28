@@ -1,0 +1,45 @@
+potrebuju vytvorit planovac rozpisu sluzeb a denniho provozu pro nasledujici mesic
+sluzby je potreba obsadit na kazdy den v mesici, a je potreba obsadit dve pozice - sluzba starsi a sluzba mladsi. 
+denni provoz obsahuje pozice ktere je potreba obsadit vzdy - JIP, konz1, konz2
+dale je v tydnu potreba obsadit provoz ambulanci ktery je pevne dany vzdy stejne dny a jeste rozdelen na dopoledni a odpoledni provoz - napr. sono dopoledne, sono odpoledne, EMG dopoledne, EXPY odpoledne, hlavy odpoledne apod...presny rozpis by bylo moyno doplit v nejake tabulce
+zatim rozpis planuje koordinator manualne na zaklade dostupnych informaci o zamestnancich a jejich dostupnosti, dovolenych a absencich a kompetenci
+kompetence jednotlivych zamestnancu jsou ruzne, zakladne kompetence na sluzba starsi a sluzba mladsi, dale kompetence JIP - JIP ma obdobne stupen JIP starsi a JIP mladsi, kompetence pro provoz ambulanci jsou individualni pro kazdeho zamestnance 
+je potreba aby kazda sluzba a ambulance byla obsazena zamestnancem s odpovidajici kompetenci
+mam tabulku pro kazdy mesic kam si jednotlivy zamestnanci zapisuji dovolenou nebo jine duvody absence
+dale si zamestnanci sami dle domluvy vypracuji tabuku na rozpis sluzeb - sluzby starsi, sluzby mladsi
+na zaklade tabulek sluzby mladsi a sluzby starsi a tabulky absenci a dovolenych je potreba vytvorit celkovy rozpis sluzeb a provozu na mesic dopredu
+pravidlem je, ze zamestnanec nesmi mit sluzbu starsi a sluzbu mladsi ve stejnem dni, a take nesmi mit jakoukoli prirazeny zadnou pozici v nasledujicim dni po sluzbe starsi nebo sluzbe mladsi, aby mel cas na odpocinek a pripravu na dalsi denni provoz
+existuje jeste pozice 'oddeleni', ktera je prevazne obsazovana mladsimi lekari, na teto pozici nesmi byt prirazen zamestnanec ktery ma ten den v rozpisu prirazenou pozici JIP
+v dobe ambulanci neni zamestnanec schopen vykonavat pozici JIP, ani konz1, ani konz2, ani jinou pozici ambulance
+zatim je vystupem tabulka s mesicnim rozpisem sluzeb, rozpisem konz1, konz2, JIP 1-3, a rozpisem ambulanci na dany mesic vcetne odpoledne a dopoledne, s tim ze kazdy den je obsazen zamestnanec s odpovidajici kompetenci na kazdou pozici
+pozice JIP musi byt obsazena alespon dvema zamestnanci, zcehoz alespon jeden musi mit kompetenci JIP starsi
+o vikendech a statnich svatcich se obsazuji jen pozice sluzba starsi a sluzba mladsi, ostatni pozice se v tyto dny neobsazuji
+
+
+
+
+Uprava 28.11.
+
+- na kazdy mesic je pevně pridelen jeden člověk s kompetencí na JIP mladší a pokud povolí rozpis absencí je preferovane vypsán na tuto pozici (JIP mladší) a nesmí být na jiné pozici
+
+- Ei je preferenčně rozepisována na pozici JIP 1
+- Fia jip 2
+- jip 3 preferenčně JIP mladší 
+
+
+- JIP obsazovat pokud lze tak vsechny 3 pozice
+
+- konz1 nesmí mít člověk který má stejný den službu (starší nebo mladší) 
+
+- přidat možnost v rozpisu pro ambulance (zavřeno), některé dny se nepravidelně ruší, tudíž neni nutné obsazovat
+
+- pokud k dané ambulanci není přiřazen preferenční lékař, tak ji v rozpisu zapsat jako neobsazenou s
+
+- Jsou lide na dopoledne i odpoledne (Slo by to nejak predelat na aby to bylo rozdelene)
+
+- Udelej mi jeste CHEATSHEET.md na mista v kodu kde upravit jak se vybira nahodne ty sluzby.
+
+- Nemusi se psat do exportu dr. Chceme usetrit misto. 
+
+- Uprav mi html kod, Je tam dlouhy text asi nejakeho ukazkoveho rozdeleni. Ted uz mam zalohu a chtel bych moznost nahrani zalohy ze souboru json. 
+

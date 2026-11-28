@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rozpis služeb</title>
+<link rel="stylesheet" href="style.css">
+<style id="page-style">@page { size: A4 landscape; margin: 8mm; }</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar no-print">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text"><b>Rozpis</b><small>služby a provoz</small></span>
+    </div>
+    <nav id="tabs" class="nav" aria-label="Sekce"></nav>
+    <div class="side-foot">
+      <div class="side-label">Data</div>
+      <button id="cloudBtn" type="button" class="side-btn cloud" hidden></button>
+      <button id="saveBackup" type="button" class="side-btn" title="Stáhnout zálohu všech dat (nastavení i měsíců) do souboru .json"></button>
+      <button id="loadBackup" type="button" class="side-btn" title="Načíst zálohu ze souboru .json (soubor lze také přetáhnout do okna)"></button>
+      <button id="navToggle" type="button" class="side-btn collapse" title="Zúžit / rozšířit postranní panel"></button>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="appbar no-print">
+      <div class="page-head">
+        <h1 id="pageTitle"></h1>
+        <div id="pageSub" class="page-sub"></div>
+      </div>
+      <div class="month-nav" role="group" aria-label="Měsíc">
+        <button id="prevMonth" type="button" title="Předchozí měsíc"></button>
+        <span id="monthLabel"></span>
+        <button id="nextMonth" type="button" title="Další měsíc"></button>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="pageActions" class="page-actions"></div>
+    </header>
+    <main id="main"><p class="loading">Načítám…</p></main>
+  </div>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toasts" class="toasts no-print"></div>
+<script src="config.js"></script>
+<script src="defaults.js"></script>
+<script src="core.js"></script>
+<script src="drive.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+<!--
+  Knihovna ExcelJS 4.4.0 (MIT) pro čtení a zápis souborů .xlsx.
+  Dlouhý nečitelný blok níže je jen tato knihovna (zhuštěný kód), nejsou to data
+  ani ukázkový rozpis. Aplikace ji potřebuje k načtení tabulky nepřítomností
+  a k exportu do Excelu bez internetu. Needitujte ji.
+-->
+<script src="vendor/exceljs.min.js"></script>
+</body>
+</html>

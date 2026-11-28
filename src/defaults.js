@@ -1,0 +1,84 @@
+/*
+ * Výchozí nastavení aplikace Rozpis.
+ *
+ * Zaměstnanci jsou převzati z tabulky nepřítomností (list listopad26) a kompetence
+ * jsou ODHADNUTÉ z listopadového rozpisu (vystup.jpeg) – v aplikaci je zkontrolujte
+ * a doplňte (Nastavení → Zaměstnanci a kompetence).
+ * Ambulance jsou jen ukázka ze zadání – nastavte skutečné dny a kompetence.
+ *
+ * Kódy kompetencí: ST = služba starší, ML = služba mladší, JIP_ST = JIP starší,
+ * JIP_ML = JIP mladší, KONZ = konziliář, ODD = oddělení, „A:<název>“ = ambulance.
+ * workdays: dny v týdnu, kdy lékař chodí do práce (1 = pondělí … 5 = pátek).
+ * pref: preferovaná pozice (JIP / KONZ / ODD) – návrh ji upřednostní.
+ *
+ * Pozice: usual = přednostní lékař (id zaměstnance), nebo '@jipml' = „JIP mladší
+ * měsíce“ (vybírá se v záložce Rozpis pro každý měsíc). noService = pozici nesmí
+ * dostat lékař, který má ten den službu (Konz 1).
+ */
+(function (root) {
+  'use strict';
+  const E = (id, surname, abbr, comp, extra) => Object.assign({
+    id, surname, title: 'Dr.', abbr, aliases: [], comp, workdays: [1, 2, 3, 4, 5],
+    pref: '', maxServices: null, active: true,
+  }, extra || {});
+
+  root.ROZPIS_DEFAULTS = {
+    version: 2,
+    department: 'NEUROLOGIE',
+    jipMin: 2,
+    oddMin: 2,
+    showOdd: true,
+    halfView: 'lines',        // zobrazení půldnů v rozpisu: 'lines' | 'cols' | 'slash'
+    clinicSubstitute: false,  // ambulanci bez obvyklého lékaře nechat neobsazenou
+    googleUrl: '',
+    positions: [
+      { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
+      { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
+      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: 'adamova' },
+      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: 'benesova' },
+      { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: '@jipml' },
+    ],
+    employees: [
+      E('vavra', 'Vávra', 'Vá', ['ST', 'JIP_ST']),
+      E('adamova', 'Adamová', 'Ad', ['ST', 'JIP_ST', 'KONZ'], { pref: 'JIP' }),
+      E('benesova', 'Benešová', 'Ben', ['ST', 'JIP_ST'], { pref: 'JIP' }),
+      E('cermakova', 'Čermáková', 'Čer', ['ST', 'JIP_ST']),
+      E('zakova', 'Žáková', 'Žák', []),
+      E('dvorak', 'Dvořák', 'Dvo', []),
+      E('kolarova', 'Kolářová', 'Kol', ['ST', 'KONZ']),
+      E('urbanova', 'Urbanová', 'Urb', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('vesely', 'Veselý', 'Ves', []),
+      E('kovarova', 'Kovářová', 'Kov', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('riha', 'Říha', 'Říh', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('stastna', 'Šťastná', 'Šťa', ['ML', 'KONZ', 'ODD']),
+      E('peskova', 'Pešková', 'Peš', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('holinska', 'Holinská', 'Hol', ['ML', 'JIP_ML', 'KONZ', 'ODD']),
+      E('navratilova', 'Navrátilová', 'Nav', ['ML', 'JIP_ML', 'ODD'], { pref: 'JIP' }),
+      E('nagyova', 'Nagyová', 'Nag', []),
+      E('fiserova', 'Fišerová', 'Fiš', []),
+      E('gregorova', 'Gregorová', 'Gre', ['ST']),
+      E('bila', 'Bílá', 'Bíl', ['ST', 'JIP_ST', 'KONZ']),
+      E('cechova', 'Čechová', 'Čec', ['KONZ'], { workdays: [5] }),
+      E('stanek', 'Staněk', 'Sta', []),
+      E('lukasova', 'Lukášová', 'Luk', ['KONZ', 'ODD']),
+      E('pospisil', 'Pospíšil', 'Pos', []),
+      E('jelinkova', 'Jelínková', 'Jel', ['ST']),
+      E('oravcova', 'Oravcová', 'Ora', ['ML']),
+    ],
+    clinics: [
+      { id: 'a1', name: 'Sono', dow: 1, half: 'AM', usual: null },
+      { id: 'a2', name: 'Sono', dow: 1, half: 'PM', usual: null },
+      { id: 'a3', name: 'EMG', dow: 2, half: 'AM', usual: null },
+      { id: 'a4', name: 'EXPY', dow: 3, half: 'PM', usual: null },
+      { id: 'a5', name: 'Hlavy', dow: 4, half: 'PM', usual: null },
+    ],
+    absenceLabels: [
+      { from: 'x', to: '' }, { from: 'dov', to: '' }, { from: 'dov.', to: '' },
+      { from: 'dovolená', to: '' }, { from: 'dovolena', to: '' },
+      { from: 'kurz', to: 'kurz' }, { from: 'kongres', to: 'kongres' }, { from: 'kong.', to: 'kongres' },
+      { from: 'csns', to: 'čsns' }, { from: 'nv', to: 'NV' },
+      { from: 'studijní', to: 'stud.' }, { from: 'studijni', to: 'stud.' },
+    ],
+    ignoreTexts: ['zákaz', 'dovolených'],
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
