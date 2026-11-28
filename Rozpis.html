@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="cs">
 <head>
-<!-- Rozpis služeb – sestaveno 2026-11-28 19:48 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
+<!-- Rozpis služeb – sestaveno 2026-11-28 20:29 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
      Dlouhý blok na konci souboru je knihovna ExcelJS pro práci se soubory .xlsx. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -365,7 +365,6 @@ thead .sticky-col { z-index: 3; }
 .problems li.error::before { background: var(--err); }
 .problems li.warn::before { background: #f59e0b; }
 .problems .days { color: var(--muted); }
-.print-only { display: none; }
 
 /* přehled + nastavení */
 .stats td { text-align: center; font-variant-numeric: tabular-nums; }
@@ -416,6 +415,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
   margin: 18px -22px 0; padding: 14px 22px 0; border-top: 1px solid var(--line);
 }
+/* dialog Export a tisk */
+.exp-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; }
+.exp-group { display: grid; gap: 5px; align-content: start; }
+.exp-head { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.exp-group label.check { font-size: 13.5px; }
+/* sloupec rozpisu, který není v exportu ani tisku */
+.roster th.noexp { color: var(--faint); text-decoration: line-through; }
 .checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; }
 .checklist label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
 .checklist label input { margin-top: 2px; }
@@ -450,36 +456,31 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* ---------- tisk ---------- */
+/* ---------- tisk rozpisu: list A4 (sestaví buildPrintSheet v app.js) ---------- */
+/* Na obrazovce je list mimo okno (jen kvůli změření), při tisku je vidět jen on. */
+.print-sheet { position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; background: #fff; }
+.ps-inner { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 8.5pt; line-height: 1.2; color: #000; }
+.ps-title { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 1mm; }
+.ps-month { text-align: center; font-weight: 600; font-size: 11pt; margin-bottom: 2.5mm; }
+.ps-table { width: 100%; border-collapse: collapse; }
+.ps-table th, .ps-table td {
+  border: 0.75pt solid #000; padding: 0.8pt 3pt; text-align: center; vertical-align: middle; white-space: nowrap;
+}
+.ps-table th { font-weight: 700; white-space: normal; }
+.ps-table th.c-NOTE, .ps-table td.c-NOTE { min-width: 38mm; }
+.ps-table td.c-NOTE { text-align: left; white-space: normal; font-size: 7pt; }
+.ps-table td.c-ODD { font-size: 7.5pt; }
+.ps-table tr.off > * { background: #d9d9d9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-table tr.off > td.c-DATE, .ps-table tr.off > td.c-DOW, .ps-table tr.off > td.c-SVC { font-weight: 700; }
+.ps-table td.soft { color: #444; font-style: italic; font-size: 7pt; }
+.ps-table td.halves { padding: 0; }
+.ps-table td.halves > div { padding: 0 3pt; }
+.ps-table td.halves > div + div { border-top: 0.5pt dashed #000; }
+.ps-note { font-size: 7.5pt; font-style: italic; margin: 1mm 0 0; }
 @media print {
-  body { background: #fff; font-size: 10pt; }
-  .app, .content { display: block; min-height: 0; }
-  .no-print, .toolbar, .problems-box, .appbar, .sidebar, .banner, .legend { display: none !important; }
-  main { padding: 0; }
-  .card { border: 0; padding: 0; margin: 0; box-shadow: none; }
-  .scroll { overflow: visible; max-height: none; width: auto; border: 0; border-radius: 0; }
-  table.grid { border-collapse: collapse; border: 0; border-radius: 0; overflow: visible; }
-  .print-only { display: block; }
-  .print-title { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 2mm; }
-  .print-month { display: block; font-weight: 600; font-size: 11pt; margin-bottom: 3mm; text-align: center; }
-  table.roster { width: 100%; font-size: 8.5pt; }
-  .roster th, .roster td { border: 1px solid #000 !important; padding: 0.5pt 3pt; min-width: 0 !important; line-height: 1.15; color: #000; }
-  .roster td.c-ODD { white-space: nowrap; max-width: none; font-size: 7.5pt; }
-  body { line-height: normal; }
-  table.grid.roster thead th { position: static; background: #fff; padding: 0.5pt 3pt; font-size: inherit; color: #000; }
-  .roster td.c-DOW, .roster td.c-NOTE { color: #000; }
-  table.grid tbody tr:hover > td { filter: none; }
-  .roster td.err, .roster td.warn { background: inherit !important; box-shadow: none !important; }
-  .roster tr.off > * { background: #d9d9d9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .roster td.na { background: transparent !important; }
-  .roster tr.off td.na { background: #d9d9d9 !important; }
-  .roster td.locked::after { display: none; }
-  .roster td.c-NOTE { max-width: none; font-size: 7pt; }
-  .roster td.halves > div { padding: 0 3pt; }
-  .roster td.halves > div + div { border-top: 0.5pt dashed #000; }
-  .roster td.closed, .roster td.vacant { color: #444; font-size: 7pt; }
-  .print-note { font-size: 7.5pt; font-style: italic; margin: 1mm 0 0; }
-  .roster th.c-NOTE { width: 24%; min-width: 55mm !important; }
+  html, body { background: #fff !important; }
+  body > * { display: none !important; }
+  body > #printSheet { display: block !important; position: static; visibility: visible; left: auto; }
 }
 
 </style>
@@ -526,14 +527,18 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
  *
  * googleClientId: „ID klienta OAuth“ z Google Cloud Console (typ Webová aplikace),
  *   viz README → „Online verze a Google Disk“. Není to heslo – je vázané na adresu,
- *   ze které aplikace běží (https://rozpis.github.io), takže může být veřejné.
+ *   ze které aplikace běží (https://martinhub-tech.github.io), takže může být veřejné.
  *   Prázdné = tlačítko Google Disku se nezobrazí (aplikace funguje jen v prohlížeči).
+ * googleApiKey: „klíč API“ z Google Cloud Console pro výběr souboru sdíleného jiným
+ *   účtem (Google Picker API), viz README → „Sdílení s kolegy“. Také není tajný – omezte ho
+ *   v Cloud Console na adresu aplikace a Google Picker API. Prázdné = sdílení se nenabízí.
  * onlineUrl: adresa online verze (zobrazí se v aplikaci otevřené ze souboru).
  */
 (function (root) {
   'use strict';
   root.ROZPIS_CONFIG = Object.assign({
     googleClientId: '674730267302-aqlnlshd57t1q4kho23nupceivc6jrus.apps.googleusercontent.com',
+    googleApiKey: 'AIzaSyCFncGc5WXB0j7KbfLu6m1fdgz4SYWd0cA',
     onlineUrl: 'https://martinhub-tech.github.io/rozpis.github.io/',
     driveFileName: 'Rozpis – data.json',
   }, root.ROZPIS_CONFIG || {}); // (testy mohou hodnoty nastavit předem)
@@ -1856,6 +1861,12 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     return { cols, rows };
   }
 
+  /** Sloupce rozpisu pro export a tisk: všechny kromě skrytých (hide = klíče sloupců). */
+  function exportColumns(model, hide) {
+    const hidden = new Set(hide || []);
+    return model.cols.filter(c => !hidden.has(c.key));
+  }
+
   return {
     MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
     BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS,
@@ -1868,7 +1879,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     parseAbsenceSheet, makeContext, absenceOf, isAbsentHalf, servicePeople, isPostService, dailyBlockers,
     posGroup, daySlots, canDo, slotTitle, hungarian, proposeDaily,
     parseServicesText, serviceBlockers, fillServices, checkMonth,
-    mapLabel, absenceSummary, noteText, computeStats, clinicColumns, posText, rosterModel, abbrOf,
+    mapLabel, absenceSummary, noteText, computeStats, clinicColumns, posText, rosterModel, exportColumns, abbrOf,
   };
 });
 
@@ -1878,8 +1889,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
  * Google Disk: přihlášení (Google Identity Services) a čtení/zápis jednoho souboru
  * přes Drive API v3. Žádná logika synchronizace – ta je v sync.js.
  *
- * Oprávnění drive.file: aplikace vidí jen soubory, které sama vytvořila. Soubor je
- * soukromý ve vašem Disku; přístupový token platí hodinu a drží se jen v této kartě
+ * Oprávnění drive.file: aplikace vidí jen soubory, které uživatel s aplikací vytvořil nebo
+ * v ní vybral ve výběru souborů Google (Picker) – tak se otevře soubor sdílený jiným účtem.
+ * Soubor je soukromý ve vašem Disku; přístupový token platí hodinu a drží se jen v této kartě
  * prohlížeče (sessionStorage).
  */
 (function (root) {
@@ -1888,8 +1900,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   const API = 'https://www.googleapis.com/drive/v3';
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
   const GIS_SRC = 'https://accounts.google.com/gsi/client';
+  const GAPI_SRC = 'https://apis.google.com/js/api.js';
   const TOKEN_KEY = 'rozpis.gtoken.v1';
-  const FIELDS = 'id,name,version,modifiedTime,webViewLink,trashed';
+  const FIELDS = 'id,name,version,modifiedTime,webViewLink,trashed,ownedByMe,owners(emailAddress,displayName),capabilities(canEdit)';
   const TAG = "appProperties has { key='rozpis' and value='data' }";
 
   const cfg = () => root.ROZPIS_CONFIG || {};
@@ -2006,9 +2019,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     const j = await json(await call('GET', API + '/about?fields=user(emailAddress,displayName)'));
     return j && j.user ? { email: j.user.emailAddress || '', name: j.user.displayName || '' } : null;
   }
-  /** Nejnovější datový soubor aplikace na Disku (nebo null). */
+  /** Nejnovější vlastní datový soubor aplikace na Disku (nebo null). */
   async function find() {
-    const q = new URLSearchParams({ q: TAG + ' and trashed = false', orderBy: 'modifiedTime desc', pageSize: '10', spaces: 'drive', fields: 'files(' + FIELDS + ')' });
+    const q = new URLSearchParams({ q: TAG + " and 'me' in owners and trashed = false", orderBy: 'modifiedTime desc', pageSize: '10', spaces: 'drive', fields: 'files(' + FIELDS + ')' });
     const j = await json(await call('GET', API + '/files?' + q));
     return (j && j.files && j.files[0]) || null;
   }
@@ -2032,8 +2045,66 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     return json(await call('PATCH', UPLOAD + '/' + encodeURIComponent(id) + '?uploadType=media&fields=' + FIELDS, text, 'application/json; charset=UTF-8'));
   }
 
+  // ------------------------------------------------- výběr sdíleného souboru
+  /** Výběr souborů Google potřebuje klíč API (config.js → googleApiKey). */
+  function pickerSupported() { return supported() && !!cfg().googleApiKey; }
+  /** Číslo projektu Google Cloud = začátek Client ID („674730267302-…“). */
+  function appId() { return String(cfg().googleAppId || String(cfg().googleClientId).split('-')[0]); }
+  let pickerPromise = null;
+  function loadPicker() {
+    if (root.google && root.google.picker) return Promise.resolve();
+    if (!pickerPromise) {
+      pickerPromise = new Promise((resolve, reject) => {
+        const fail = () => { pickerPromise = null; reject(new Error('nelze načíst výběr souborů Google')); };
+        const load = () => root.gapi.load('picker', { callback: resolve, onerror: fail });
+        if (root.gapi && root.gapi.load) return load();
+        const s = document.createElement('script');
+        s.src = GAPI_SRC; s.async = true;
+        s.onload = load;
+        s.onerror = fail;
+        document.head.append(s);
+      });
+    }
+    return pickerPromise;
+  }
+  /**
+   * Okno Google pro výběr souboru, který s uživatelem sdílí jiný účet. Výběr zároveň
+   * aplikaci k souboru povolí. Vrací { id, name }, nebo null, když uživatel okno zavře.
+   */
+  async function pickShared() {
+    if (!pickerSupported()) throw new Error('výběr sdíleného souboru není nastaven (chybí klíč API v src/config.js)');
+    await loadPicker();
+    if (!hasToken()) throw authError();
+    const P = root.google.picker;
+    return new Promise(resolve => {
+      const view = new P.DocsView(P.ViewId.DOCS)
+        .setMimeTypes('application/json')
+        .setOwnedByMe(false)
+        .setMode(P.DocsViewMode.LIST);
+      new P.PickerBuilder()
+        .addView(view)
+        .setOAuthToken(token.t)
+        .setDeveloperKey(cfg().googleApiKey)
+        .setAppId(appId())
+        .setLocale('cs')
+        .setTitle('Vyberte soubor „' + (cfg().driveFileName || 'Rozpis – data.json') + '“, který s vámi někdo sdílí')
+        .setCallback(d => {
+          const action = d[P.Response.ACTION];
+          if (action === P.Action.PICKED) {
+            const doc = d[P.Response.DOCUMENTS][0];
+            resolve({ id: doc[P.Document.ID], name: doc[P.Document.NAME] });
+          } else if (action === P.Action.CANCEL) resolve(null);
+        })
+        .build()
+        .setVisible(true);
+    });
+  }
+
   loadToken();
-  root.RozpisDrive = { supported, ready, isReady, signIn, signingIn, signOut, hasToken, tokenLeft, user, find, meta, read, create, update };
+  root.RozpisDrive = {
+    supported, ready, isReady, signIn, signingIn, signOut, hasToken, tokenLeft,
+    user, find, meta, read, create, update, pickerSupported, pickShared,
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 </script>
@@ -2052,6 +2123,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
  *   – změněn na obou místech → uživatel vybere, kterou verzi ponechat
  *     (starší verze zůstanou v historii souboru na Disku).
  * Smazaný měsíc se na Disk zapíše jako null, aby se z jiného zařízení nevrátil.
+ *
+ * Sdílený soubor: vlastník sdílí svůj soubor na Disku s kolegou (Čtenář / Editor), kolega
+ * ho v aplikaci vybere (Google Picker). Bez práva úprav (Čtenář) se nic nenahrává a místní
+ * změny se vrátí podle Disku.
  */
 (function (root) {
   'use strict';
@@ -2067,9 +2142,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
    *   local:   { get(k) → hodnota | null, base: {k: rev}, dirty: {k: rev} }
    *   remote:  { values: {k: hodnota | null}, revs: {k: rev} }, nebo null = soubor není
    *   resolve: {k: 'local' | 'remote'} – rozhodnutí uživatele u konfliktů
+   *   readOnly: soubor jen ke čtení → místní změny se zahodí (platí verze z Disku)
    * Vrací { take: {k: hodnota | null} (zapsat místně), conflicts: [k], base, dirty }.
    */
-  function merge(local, remote, resolve) {
+  function merge(local, remote, resolve, readOnly) {
     resolve = resolve || {};
     const base = Object.assign({}, local.base), dirty = Object.assign({}, local.dirty);
     const R = remote || { values: {}, revs: {} };
@@ -2078,6 +2154,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     for (const k of keys) {
       const rr = R.revs[k];
       const rv = R.values[k] == null ? null : R.values[k];
+      if (dirty[k] && readOnly) {
+        delete dirty[k];
+        if (rr !== undefined) { if (!same(local.get(k), rv)) take[k] = rv; base[k] = rr; }
+        continue;
+      }
       if (dirty[k]) {
         if (rr === undefined || rr === base[k]) continue;            // na Disku beze změny → nahrát
         if (same(local.get(k), rv)) { base[k] = rr; delete dirty[k]; continue; } // obsah stejný
@@ -2131,17 +2212,23 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   function create(o) {
     const now = o.now || (() => Date.now());
     const timers = o.timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
-    const blank = () => ({ linked: false, fileId: null, version: null, email: '', fileLink: '', base: {}, dirty: {}, lastSync: null });
+    const blank = () => ({
+      linked: false, shared: false, readOnly: false, owner: '',
+      fileId: null, version: null, email: '', fileLink: '', base: {}, dirty: {}, lastSync: null,
+    });
     let meta = Object.assign(blank(), o.kv.get(META_KEY) || {});
     let state = meta.linked ? 'auth' : 'off', error = '', running = null, again = false, timer = null, offline = false, userTried = false;
 
     const saveMeta = () => o.kv.set(META_KEY, meta);
     const nDirty = () => Object.keys(meta.dirty).length;
     function info() {
-      return { state, error, linked: meta.linked, email: meta.email, lastSync: meta.lastSync, fileLink: meta.fileLink, pending: nDirty(), offline };
+      return {
+        state, error, linked: meta.linked, email: meta.email, lastSync: meta.lastSync, fileLink: meta.fileLink,
+        pending: meta.readOnly ? 0 : nDirty(), offline, shared: meta.shared, readOnly: meta.readOnly, owner: meta.owner,
+      };
     }
     function setState(s, err) { state = s; error = err || ''; if (o.status) o.status(info()); }
-    function idle() { return !meta.linked ? 'off' : !o.drive.hasToken() ? 'auth' : nDirty() ? 'pending' : 'ok'; }
+    function idle() { return !meta.linked ? 'off' : !o.drive.hasToken() ? 'auth' : nDirty() && !meta.readOnly ? 'pending' : 'ok'; }
 
     /** Místní změna klíče k (volá úložiště aplikace). */
     function touched(k) {
@@ -2155,7 +2242,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       timers.clear(timer);
       timer = null;
       if (!o.drive.hasToken()) { if (!running) setState(idle()); return; }
-      if (!running) setState('pending');
+      if (!running && !meta.readOnly) setState('pending');
       timer = timers.set(() => { timer = null; run(); }, ms);
     }
 
@@ -2192,19 +2279,29 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       // 1. najít soubor na Disku
       let file = meta.fileId ? await o.drive.meta(meta.fileId) : null;
       if (file && file.trashed) file = null;
+      if (!file && meta.shared) {
+        throw new Error('sdílený soubor není dostupný – vlastník ho možná přestal sdílet nebo ho smazal');
+      }
       if (!file) {
         file = await o.drive.find();
         meta.fileId = file ? file.id : null;
         meta.version = null;
       }
-      if (file) meta.fileLink = file.webViewLink || meta.fileLink;
+      if (file) {
+        meta.fileLink = file.webViewLink || meta.fileLink;
+        meta.readOnly = !!(file.capabilities && file.capabilities.canEdit === false);
+        const own = file.owners && file.owners[0];
+        meta.owner = file.ownedByMe === false && own ? (own.emailAddress || own.displayName || '') : '';
+      }
+      // jen ke čtení a místní změny → stáhnout a vrátit je podle Disku
+      const revert = meta.readOnly && nDirty() > 0;
       // 2. stáhnout a sloučit, pokud se soubor od poslední synchronizace změnil (nebo neexistuje)
-      if (!file || String(file.version) !== String(meta.version)) {
+      if (!file || String(file.version) !== String(meta.version) || revert) {
         if (file) setState('sync');
         const remote = file ? parseDoc(await o.drive.read(file.id)) : null;
         if (o.busy && o.busy()) throw Object.assign(new Error('busy'), { busy: true });
         o.flush();
-        let res = merge(localView(), remote);
+        let res = merge(localView(), remote, null, meta.readOnly);
         if (res.conflicts.length) {
           setState('conflict');
           const choice = await o.askConflicts(res.conflicts.map(k => ({
@@ -2223,7 +2320,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         meta.dirty = res.dirty;
         meta.version = file ? String(file.version) : null;
         saveMeta();
-        if (changed.length) o.applied(changed);
+        if (changed.length) o.applied(changed, { reverted: revert });
+      }
+      if (meta.readOnly) { // nic se nenahrává
+        meta.dirty = {};
+        meta.lastSync = new Date(now()).toISOString();
+        saveMeta();
+        return;
       }
       // 3. nahrát místní změny (nový soubor vždy obsahuje aspoň nastavení)
       o.flush();
@@ -2270,6 +2373,24 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         return run();
       }, e => { setState(idle(), meta.linked ? '' : e.message); throw e; });
     }
+    /**
+     * Používat soubor, který s uživatelem sdílí jiný účet ({ id } z výběru souborů Google).
+     * Data v prohlížeči se nahradí obsahem souboru; vlastní soubor na Disku zůstane beze změny.
+     */
+    function useShared(f) {
+      o.flush();
+      timers.clear(timer);
+      meta = Object.assign(blank(), { linked: true, shared: true, fileId: f.id, email: meta.email });
+      saveMeta();
+      return run();
+    }
+    /** Přihlásit (je-li třeba – z kliknutí), vybrat sdílený soubor a načíst ho. null = výběr zrušen. */
+    function connectShared() {
+      offline = false;
+      let p;
+      try { p = o.drive.hasToken() ? Promise.resolve() : o.drive.signIn(meta.email); } catch (e) { p = Promise.reject(e); }
+      return p.then(() => o.drive.pickShared()).then(f => (f ? useShared(f).then(() => f) : null));
+    }
     /** Odpojit toto zařízení (data v prohlížeči i na Disku zůstanou). */
     function unlink() {
       timers.clear(timer);
@@ -2281,11 +2402,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     function workOffline() { offline = true; setState(idle()); }
 
     return {
-      touched, run, connect, unlink, workOffline, info,
+      touched, run, connect, connectShared, useShared, unlink, workOffline, info,
       linked: () => meta.linked,
       offline: () => offline,
       /** Neuložené změny, které by se zavřením stránky na Disk nedostaly. */
-      unsaved: () => meta.linked && o.drive.hasToken() && (nDirty() > 0 || !!running),
+      unsaved: () => meta.linked && !meta.readOnly && o.drive.hasToken() && (nDirty() > 0 || !!running),
       refresh: () => setState(running ? 'sync' : state === 'conflict' || state === 'error' ? state : idle(), error),
     };
   }
@@ -2356,6 +2477,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     wb: null, wbName: '', wbSheets: [],
     oddShowAll: false,
     navMini: !!uiSaved.navMini,
+    // export a tisk: skryté sloupce (klíče) a orientace stránky; pamatuje se jen v tomto prohlížeči
+    exp: {
+      hide: Array.isArray(uiSaved.exp && uiSaved.exp.hide) ? uiSaved.exp.hide.slice() : [],
+      orient: (uiSaved.exp && uiSaved.exp.orient) || 'auto',
+    },
   };
   state.M = loadMonth(uiSaved.y || defMonth.y, uiSaved.m || defMonth.m);
 
@@ -2377,7 +2503,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     clearTimeout(saveTimer);
     lsSet(KEY_SETTINGS, state.S);
     lsSet(KEY_MONTH + C.monthKey(state.M.year, state.M.month), state.M);
-    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab, navMini: state.navMini });
+    lsSet(KEY_UI, { y: state.M.year, m: state.M.month, tab: state.tab, navMini: state.navMini, exp: state.exp });
   }
   window.addEventListener('beforeunload', e => {
     saveNow();
@@ -2552,8 +2678,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     $('#tabs').replaceChildren(...nav);
     // akce stránky v záhlaví (výstupy rozpisu)
     $('#pageActions').replaceChildren(...(state.tab === 'roster' ? [
-      btn('Export do Excelu', exportXlsx, 'soft', 'Stáhnout rozpis jako soubor .xlsx', 'sheet'),
-      btn('Tisk / PDF', printRoster, '', 'Vytisknout rozpis nebo ho uložit jako PDF', 'printer'),
+      btn('Export do Excelu', () => openExport('xlsx'), 'soft', 'Vybrat sloupce a stáhnout rozpis jako soubor .xlsx', 'sheet'),
+      btn('Tisk / PDF', () => openExport('pdf'), '', 'Vybrat sloupce a vytisknout rozpis na A4 nebo ho uložit jako PDF', 'printer'),
     ] : []));
     $('#status').replaceChildren(started ? h('button', {
       type: 'button', class: 'pill ' + (nErr ? 'bad' : nWarn ? 'meh' : 'good'), title: 'Kontrola pravidel – zobrazit v rozpisu',
@@ -2633,6 +2759,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       h('p', { class: 'muted' }, 'Bez zálohy začnete s ukázkovým nastavením a upravíte ho v záložce Nastavení. Zálohu lze načíst kdykoli tlačítkem „Načíst zálohu“ vlevo dole nebo přetažením souboru .json do okna.'),
     ], [
       drive ? { label: 'Připojit Google Disk', primary: true, onclick: connectDrive } : null,
+      drive && Drive.pickerSupported() ? { label: 'Otevřít sdílený rozpis…', title: 'Rozpis, který s vámi sdílí jiný účet Google', onclick: connectSharedDrive } : null,
       { label: 'Načíst zálohu ze souboru…', primary: !drive, onclick: pickBackup },
       { label: 'Začít s ukázkovým nastavením' },
     ]);
@@ -2686,11 +2813,12 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       kv: { get: lsGet, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* nic */ } } },
       meaningful: (k, v) => k === 'settings' ? JSON.stringify(v) !== JSON.stringify(C.defaultSettings()) : monthHasData(v),
       flush: saveNow,
-      applied: keys => {
+      applied: (keys, how) => {
         if (keys.indexOf('settings') >= 0) state.S = C.normalizeSettings(lsGet(KEY_SETTINGS) || C.defaultSettings());
         state.M = loadMonth(state.M.year, state.M.month);
         render();
-        toast('Načteno z Google Disku: ' + keys.map(keyTitle).join(', '), 'ok', 4500);
+        if (how && how.reverted) toast('Rozpis je s vámi sdílený jen ke čtení – změny se neuloží, platí verze z Google Disku.', 'warn', 7000);
+        else toast('Načteno z Google Disku: ' + keys.map(keyTitle).join(', '), 'ok', 4500);
       },
       askConflicts,
       busy: () => $('#dlg').open,
@@ -2713,9 +2841,12 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       const u = CLOUD_UI[i.state] || CLOUD_UI.off;
       b.hidden = false;
       b.className = 'side-btn cloud ' + u.cls;
-      b.title = i.state === 'ok' ? 'Uloženo na Google Disku' + (i.email ? ' (' + i.email + ')' : '') + (i.lastSync ? ', ' + fmtDateTime(i.lastSync) : '') + '. Kliknutím načtete změny z jiných zařízení.'
+      const shared = i.shared ? 'Sdílený rozpis' + (i.owner ? ' od ' + i.owner : '') + (i.readOnly ? ' – jen ke čtení' : '') : '';
+      b.title = i.state === 'ok' ? (shared ? shared + '. Kliknutím načtete nejnovější verzi.'
+        : 'Uloženo na Google Disku' + (i.email ? ' (' + i.email + ')' : '') + (i.lastSync ? ', ' + fmtDateTime(i.lastSync) : '') + '. Kliknutím načtete změny z jiných zařízení.')
         : i.state === 'error' ? 'Chyba Google Disku: ' + i.error + ' Kliknutím zkusíte znovu.' : u.title;
-      b.replaceChildren(icon(u.ic), h('span', { class: 'nav-label' }, u.label));
+      const label = i.state === 'ok' && i.readOnly ? 'Jen ke čtení' : i.state === 'ok' && i.shared ? 'Sdílený rozpis' : u.label;
+      b.replaceChildren(icon(i.state === 'ok' && i.readOnly ? 'cloud' : u.ic), h('span', { class: 'nav-label' }, label));
     }
     const panel = $('#cloudPanel');
     if (panel) fillCloudPanel(panel, i);
@@ -2755,6 +2886,36 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     ]);
     $('#dlg').addEventListener('close', () => setTimeout(() => { if (!chosen) sync.workOffline(); }, 0), { once: true });
   }
+  /** Volat z kliknutí: přihlásit (je-li třeba) a vybrat rozpis, který sdílí jiný účet. */
+  function connectSharedDrive() {
+    if (!sync) return;
+    if (!Drive.isReady()) {
+      toast('Přihlášení Google se ještě načítá – zkuste to za chvíli.', 'warn');
+      Drive.ready().catch(e => toast(e.message, 'error', 9000));
+      return;
+    }
+    sync.connectShared().then(f => {
+      if (!f) return;
+      sessionConnected = true;
+      const i = sync.info();
+      if (i.state === 'ok') {
+        toast('Otevřen sdílený rozpis' + (i.owner ? ' od ' + i.owner : '') + (i.readOnly ? ' – jen ke čtení' : ' – změny se ukládají do sdíleného souboru') + '.', 'ok', 7000);
+      }
+    }, e => { if (e.message !== 'přerušeno') toast('Sdílený rozpis nelze otevřít: ' + e.message, 'error', 9000); });
+  }
+  function sharedBtn(label, cls) {
+    const b = btn(label, () => {
+      if (!sync.linked() || sync.info().shared) return connectSharedDrive();
+      // vlastní soubor → přepnout (tlačítko v dialogu je nové kliknutí pro okno Google)
+      openDialog('Otevřít sdílený rozpis', [
+        h('p', null, 'Přepnout na rozpis, který s vámi sdílí jiný účet Google? Data v tomto prohlížeči se nahradí daty ze sdíleného souboru.'),
+        h('p', { class: 'muted' }, 'Váš vlastní soubor na Disku zůstane beze změny; vrátit se k němu můžete tlačítkem „Přestat používat sdílený rozpis“ a novým připojením.'),
+      ], [{ label: 'Vybrat sdílený soubor', primary: true, onclick: connectSharedDrive }, { label: 'Zrušit' }]);
+    }, cls, 'Rozpis, který s vámi sdílí jiný účet Google', 'link');
+    b.dataset.gconnect = '1';
+    return b;
+  }
+
   function cloudButtonClick() {
     if (!sync) return;
     if (!sync.linked() || !Drive.hasToken()) connectDrive();
@@ -2781,7 +2942,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       kids.push(
         h('p', null, 'Nastavení i rozpracované měsíce se mohou ukládat do souboru „' + cfgFileName() + '“ na vašem Google Disku. Pak je máte na každém zařízení, kde aplikaci otevřete a připojíte stejný účet Google.'),
         h('p', { class: 'muted' }, 'Soubor je soukromý ve vašem Disku. Aplikace vidí jen soubory, které sama vytvořila, a jen po vašem přihlášení.'),
-        h('div', { class: 'row' }, connectBtn('Připojit Google Disk', 'primary')));
+        h('div', { class: 'row' }, connectBtn('Připojit Google Disk', 'primary'),
+          Drive.pickerSupported() ? sharedBtn('Otevřít sdílený rozpis…', '') : null),
+        Drive.pickerSupported() ? h('p', { class: 'muted' }, 'Sdílí s vámi rozpis kolega? Zvolte „Otevřít sdílený rozpis…“ a vyberte jeho soubor „' + cfgFileName() + '“.') : null);
     } else {
       const text = {
         ok: 'vše uloženo na Disku', pending: 'změny se ukládají…', sync: 'probíhá synchronizace…',
@@ -2791,14 +2954,21 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       }[i.state] || '';
       kids.push(
         h('p', null, h('b', null, 'Účet: '), i.email || '–'),
+        i.shared ? h('p', null, h('b', null, 'Soubor: '), 'sdílený' + (i.owner ? ' od ' + i.owner : ' jiným účtem'),
+          i.readOnly ? ' – jen ke čtení (změny se neukládají)' : ' – můžete upravovat, změny vidí i vlastník') : null,
         h('p', null, h('b', null, 'Stav: '), text + (i.pending && i.state !== 'ok' ? ' (neodeslané: ' + i.pending + ')' : '') + '.',
           i.lastSync ? h('span', { class: 'muted' }, ' Poslední synchronizace ' + fmtDateTime(i.lastSync) + '.') : null),
         i.fileLink ? h('p', null, h('a', { href: i.fileLink, target: '_blank', rel: 'noopener' }, 'Otevřít soubor na Google Disku'),
           h('span', { class: 'muted' }, ' – starší verze: na Disku pravým tlačítkem na soubor → Informace o souboru → Spravovat verze.')) : null,
+        !i.shared && Drive.pickerSupported() ? h('p', { class: 'muted' },
+          'Sdílení s kolegy: otevřete soubor na Disku → Sdílet → e-mail kolegy (Čtenář = jen prohlíží, Editor = může i upravovat). ' +
+          'Kolega musí být v Google Cloud mezi testovacími uživateli (Audience → Test users) a v aplikaci zvolí „Otevřít sdílený rozpis…“.') : null,
         h('div', { class: 'row' },
-          Drive.hasToken() ? btn('Synchronizovat teď', () => sync.run(), 'primary', null, 'cloudUp') : connectBtn('Připojit Google Disk', 'primary'),
-          btn('Odpojit toto zařízení', () => {
-            if (confirm('Odpojit tento prohlížeč od Google Disku? Data zůstanou v prohlížeči i na Disku, jen se přestanou synchronizovat.')) sync.unlink();
+          Drive.hasToken() ? btn(i.readOnly ? 'Načíst nejnovější verzi' : 'Synchronizovat teď', () => sync.run(), 'primary', null, 'cloudUp') : connectBtn('Připojit Google Disk', 'primary'),
+          Drive.pickerSupported() && !i.shared ? sharedBtn('Otevřít sdílený rozpis…', 'ghost') : null,
+          btn(i.shared ? 'Přestat používat sdílený rozpis' : 'Odpojit toto zařízení', () => {
+            if (confirm(i.shared ? 'Přestat používat sdílený rozpis v tomto prohlížeči? Data zůstanou v prohlížeči i ve sdíleném souboru.'
+              : 'Odpojit tento prohlížeč od Google Disku? Data zůstanou v prohlížeči i na Disku, jen se přestanou synchronizovat.')) sync.unlink();
           }, 'ghost', null, 'cloudOff')));
     }
     panel.replaceChildren(...kids.filter(Boolean));
@@ -3237,7 +3407,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       out.append(h('div', { class: 'banner ok no-print' }, icon('ok'), h('span', null, 'Všechna pravidla jsou splněna.')));
     }
 
-    const thead = h('thead', null, h('tr', null, model.cols.map(col => h('th', { class: 'c-' + col.kind }, col.label))));
+    const hidden = new Set(state.exp.hide);
+    const thead = h('thead', null, h('tr', null, model.cols.map(col => hidden.has(col.key)
+      ? h('th', { class: 'c-' + col.kind + ' noexp', title: 'Není v exportu ani tisku (vyberte v „Export do Excelu“ / „Tisk / PDF“)' }, col.label)
+      : h('th', { class: 'c-' + col.kind }, col.label))));
     const tbody = h('tbody');
     for (const r of model.rows) {
       const tr = h('tr', { id: 'r-' + r.c.day, class: r.c.working ? '' : 'off', title: r.c.holiday || null });
@@ -3261,10 +3434,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     }
     const halfNote = { lines: 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.', slash: '„Luk/Hol“ = dopoledne Luk, odpoledne Hol.', cols: '' }[S.halfView] || '';
     out.append(h('section', { class: 'card' },
-      h('div', { class: 'print-only print-title' }, 'Služby lékařů ' + S.department),
-      h('div', { class: 'print-only print-month' }, C.monthTitle(M.year, M.month)),
       h('div', { class: 'scroll' }, h('table', { class: 'grid roster' }, thead, tbody)),
-      halfNote ? h('p', { class: 'print-only print-note' }, halfNote) : null,
       h('div', { class: 'legend no-print' },
         h('span', null, h('i', { class: 'lg-locked' }), 'ručně nastaveno (návrh ji nezmění)'),
         h('span', null, h('i', { class: 'lg-err' }), 'porušené pravidlo'),
@@ -3665,7 +3835,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         li('Krok 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
         li('Krok 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
         li('Krok 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
-        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“ (vpravo nahoře v kroku Rozpis).')),
+        li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“ (vpravo nahoře v kroku Rozpis). V dialogu vyberete sloupce a orientaci; tisk i PDF se vejdou na jednu stránku A4.')),
       h('h3', null, 'Pravidla, která aplikace hlídá'),
       h('ul', null,
         li('Každý den služba starší i mladší, každá lékařem s odpovídající kompetencí; nikdo nemá obě služby v jednom dni.'),
@@ -3687,6 +3857,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   // ================================================================= export
   async function exportXlsx() {
     if (typeof ExcelJS === 'undefined') { toast('Chybí knihovna ExcelJS.', 'error'); return; }
+    if (!exportCols().length) { toast('Vyberte aspoň jeden sloupec pro export.', 'warn'); return; }
     try {
       const wb = await buildWorkbook();
       const buf = await wb.xlsx.writeBuffer();
@@ -3707,12 +3878,16 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     const thin = { style: 'thin', color: { argb: 'FF000000' } };
     const border = { top: thin, left: thin, bottom: thin, right: thin };
     const solid = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb }, bgColor: { argb } });
-    const ncol = model.cols.length;
+    const cols = C.exportColumns(model, state.exp.hide); // jen sloupce vybrané pro export
+    const ncol = cols.length;
 
     const ws = wb.addWorksheet('Rozpis', { views: [{ state: 'frozen', ySplit: 4 }] });
     const widths = { DATE: 7.5, DOW: 5, SVC: 13, POS: 8, ODD: 20, CLIN: 10, NOTE: 44 };
-    ws.columns = model.cols.map(col => ({ width: col.kind === 'POS' && col.half ? 6.5 : (widths[col.kind] || 10) }));
-    ws.mergeCells(1, 1, 1, ncol);
+    const colWidth = col => (col.kind === 'POS' && col.half ? 6.5 : (widths[col.kind] || 10));
+    ws.columns = cols.map(col => ({ width: colWidth(col) }));
+    const orient = state.exp.orient === 'portrait' || state.exp.orient === 'landscape' ? state.exp.orient
+      : (cols.reduce((s, col) => s + colWidth(col), 0) > 110 ? 'landscape' : 'portrait');
+    if (ncol > 1) ws.mergeCells(1, 1, 1, ncol);
     const title = ws.getCell(1, 1);
     title.value = 'Služby lékařů ' + S.department;
     title.font = { bold: true, size: 14 };
@@ -3726,7 +3901,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       cell.alignment = { horizontal: 'center' };
     }
     const hr = ws.getRow(4);
-    model.cols.forEach((col, i) => {
+    cols.forEach((col, i) => {
       const cell = hr.getCell(i + 1);
       cell.value = col.label;
       cell.font = { bold: true };
@@ -3738,7 +3913,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     model.rows.forEach((r, ri) => {
       const row = ws.getRow(5 + ri);
       let twoLines = false;
-      model.cols.forEach((col, i) => {
+      cols.forEach((col, i) => {
         const v = r.cells[col.key];
         const cell = row.getCell(i + 1);
         cell.value = v.text || null;
@@ -3760,7 +3935,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       note.font = { italic: true, size: 9 };
     }
     ws.pageSetup = {
-      paperSize: 9, orientation: ncol > 11 ? 'landscape' : 'portrait',
+      paperSize: 9, orientation: orient,
       fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true,
       margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
     };
@@ -3794,18 +3969,126 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   }
 
   // ================================================================== tisk
-  function printRoster() {
-    const c = ctx();
-    const ncol = C.rosterModel(c, []).cols.length;
-    $('#page-style').textContent = '@page { size: A4 ' + (ncol > 11 ? 'landscape' : 'portrait') + '; margin: 8mm; }';
-    if (state.tab !== 'roster') { state.tab = 'roster'; render(); }
-    setTimeout(() => window.print(), 50);
+  function exportCols() { return C.exportColumns(C.rosterModel(ctx(), []), state.exp.hide); }
+
+  // dialog Export / Tisk: výběr sloupců a orientace stránky
+  const EXP_GROUPS = [
+    ['Datum a den', k => k === 'DATE' || k === 'DOW'],
+    ['Služby', k => k === 'SVC'],
+    ['Denní provoz', k => k === 'POS' || k === 'ODD'],
+    ['Ambulance', k => k === 'CLIN'],
+    ['Další', k => k === 'NOTE'],
+  ];
+  function openExport(kind) {
+    const model = C.rosterModel(ctx(), []);
+    const hide = new Set(state.exp.hide);
+    const boxes = [];
+    const count = h('span', { class: 'muted small' });
+    const showCount = () => {
+      const n = model.cols.filter(c => !hide.has(c.key)).length;
+      count.textContent = 'vybráno ' + n + ' z ' + model.cols.length + ' sloupců';
+    };
+    const changed = () => { state.exp.hide = Array.from(hide); showCount(); save(); render(); };
+    const groups = EXP_GROUPS.map(([title, test]) => {
+      const cols = model.cols.filter(c => test(c.kind));
+      if (!cols.length) return null;
+      return h('div', { class: 'exp-group' }, h('div', { class: 'exp-head' }, title), cols.map(col => {
+        const cb = h('input', {
+          type: 'checkbox', checked: !hide.has(col.key),
+          onchange: e => { if (e.target.checked) hide.delete(col.key); else hide.add(col.key); changed(); },
+        });
+        boxes.push([col, cb]);
+        return h('label', { class: 'check' }, cb, col.label);
+      }));
+    });
+    const setAll = on => {
+      for (const [col, cb] of boxes) { cb.checked = on; if (on) hide.delete(col.key); else hide.add(col.key); }
+      changed();
+    };
+    const orient = selectEl([
+      { value: 'auto', label: 'automaticky (co nejvíc se vejde)' },
+      { value: 'portrait', label: 'na výšku' },
+      { value: 'landscape', label: 'na šířku' },
+    ], state.exp.orient, v => { state.exp.orient = v; save(); });
+    showCount();
+    const doXlsx = { label: 'Stáhnout Excel (.xlsx)', primary: kind === 'xlsx', onclick: exportXlsx };
+    const doPdf = { label: 'Tisk / uložit PDF', primary: kind === 'pdf', onclick: printRoster };
+    openDialog('Export a tisk rozpisu', [
+      h('p', { class: 'muted' }, 'Zaškrtněte sloupce, které má obsahovat export do Excelu i tisk / PDF. Rozpis v aplikaci zůstane celý; výběr se pamatuje v tomto prohlížeči.'),
+      h('div', { class: 'exp-cols' }, groups),
+      h('div', { class: 'row' }, btn('Vybrat vše', () => setAll(true), 'ghost'), btn('Zrušit výběr', () => setAll(false), 'ghost'), count),
+      field('Stránka A4', orient),
+      h('p', { class: 'muted small' }, 'Tisk se vždy zmenší na jednu stránku A4 (Excel také). PDF uložíte v okně tisku: tiskárna „Uložit jako PDF“ (nebo „Microsoft Print to PDF“).'),
+    ], kind === 'pdf' ? [doPdf, doXlsx, { label: 'Zavřít' }] : [doXlsx, doPdf, { label: 'Zavřít' }]);
   }
+
+  /**
+   * Tiskový list: rozpis s vybranými sloupci na jednu stránku A4. Změří přirozenou velikost
+   * tabulky, zvolí orientaci (automaticky tu, kde je písmo větší) a zmenší ho (CSS zoom),
+   * aby se vešel. Vrací { orient, scale } nebo null (žádný sloupec).
+   */
+  function buildPrintSheet() {
+    const old = $('#printSheet');
+    if (old) old.remove();
+    const c = ctx(), S = state.S, M = state.M;
+    const model = C.rosterModel(c, []);
+    const cols = C.exportColumns(model, state.exp.hide);
+    if (!cols.length) return null;
+    let twoLines = false;
+    const tbody = h('tbody', null, model.rows.map(r => h('tr', { class: r.c.working ? '' : 'off' }, cols.map(col => {
+      const cell = r.cells[col.key];
+      const parts = cell.text.split('\n');
+      if (parts.length > 1) twoLines = true;
+      const cls = ['c-' + col.kind];
+      if (cell.closed || cell.vacant) cls.push('soft');
+      if (parts.length > 1) cls.push('halves');
+      return h('td', { class: cls.join(' ') }, parts.length > 1 ? parts.map(x => h('div', null, x)) : cell.text);
+    }))));
+    const note = twoLines ? 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.'
+      : S.halfView === 'slash' && cols.some(col => col.kind === 'POS') ? 'Zápis „A/B“ = dopoledne A, odpoledne B.' : '';
+    const inner = h('div', { class: 'ps-inner' },
+      h('div', { class: 'ps-title' }, 'Služby lékařů ' + S.department),
+      h('div', { class: 'ps-month' }, C.monthTitle(M.year, M.month)),
+      h('table', { class: 'ps-table' }, h('thead', null, h('tr', null, cols.map(col => h('th', { class: 'c-' + col.kind }, col.label)))), tbody),
+      note ? h('p', { class: 'ps-note' }, note) : null);
+    const sheet = h('div', { id: 'printSheet', class: 'print-sheet', 'aria-hidden': 'true' }, inner);
+    document.body.append(sheet);
+
+    // A4 bez okrajů 8 mm: 194 × 281 mm (na výšku); 1 mm = 96/25,4 px
+    const MM = 96 / 25.4, A = 194 * MM, B = 281 * MM;
+    const table = inner.querySelector('table');
+    const fit = (pw, ph) => {
+      let s = 1;
+      for (let i = 0; i < 5; i++) { // šířka sazby = šířka stránky / zmenšení; zalomení mění výšku → pár kroků
+        inner.style.width = (pw / s) + 'px';
+        const w = Math.max(pw / s, table.scrollWidth), hh = inner.scrollHeight;
+        const ns = Math.min(1, pw / w, ph / hh);
+        if (Math.abs(ns - s) < 0.002) { s = ns; break; }
+        s = ns;
+      }
+      return s;
+    };
+    let orient = state.exp.orient;
+    if (orient !== 'portrait' && orient !== 'landscape') orient = fit(B, A) > fit(A, B) * 1.02 ? 'landscape' : 'portrait';
+    const pw = orient === 'landscape' ? B : A, ph = orient === 'landscape' ? A : B;
+    const scale = fit(pw, ph) * 0.97; // rezerva na rozdíly vykreslení při tisku
+    inner.style.width = (pw / scale) + 'px';
+    inner.style.zoom = String(scale);
+    $('#page-style').textContent = '@page { size: A4 ' + orient + '; margin: 8mm; }';
+    return { orient, scale };
+  }
+  function printRoster() {
+    if (!buildPrintSheet()) { toast('Vyberte aspoň jeden sloupec pro tisk.', 'warn'); return; }
+    window.print();
+  }
+  // tisk z nabídky prohlížeče (Ctrl+P) také vytiskne rozpis
+  window.addEventListener('beforeprint', () => { if (!$('#printSheet')) buildPrintSheet(); });
+  window.addEventListener('afterprint', () => { const s = $('#printSheet'); if (s) s.remove(); });
 
   // ========================================================= pro testování
   window.RozpisApp = {
     state, render, ctx, buildWorkbook, importServicesText, importServicesFile, propose, setTab, loadFromGoogle,
-    importBackup, openFile, firstRun, sync, saveNow,
+    importBackup, openFile, firstRun, sync, saveNow, openExport, buildPrintSheet,
     loadWorkbookBuffer: async (buf, name) => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf);

@@ -135,6 +135,30 @@
       check(!!F.revoked, 'token zrušen');
     }
 
+    if (phase === 'E') {
+      // kolega: soubor vlastníka je s ním sdílený jen ke čtení
+      const before = F.load().log.length, nFiles = Object.keys(F.load().files).length;
+      check(dlg.open && !!button('Otevřít sdílený rozpis…'), 'uvítání nabízí sdílený rozpis');
+      button('Otevřít sdílený rozpis…').click();
+      check(await until(() => st() === 'ok' && R.sync.info().shared), 'sdílený rozpis otevřen (stav ' + st() + ')');
+      check(F.pickerShown === 1, 'výběr souborů Google zobrazen');
+      const i = R.sync.info();
+      check(i.readOnly && i.owner === 'vlastnik@example.com', 'jen ke čtení, vlastník známý');
+      check(R.state.S.department === 'NEURO OFFLINE', 'data vlastníka načtena');
+      check(Object.keys(F.load().files).length === nFiles, 'kolega si nevytvořil vlastní soubor');
+      check(cloudBtn.textContent.indexOf('Jen ke čtení') >= 0, 'panel: „Jen ke čtení“');
+      R.state.S.department = 'ZMENA CTENARE';
+      R.saveNow();
+      await R.sync.run();
+      check(R.state.S.department === 'NEURO OFFLINE', 'změna čtenáře vrácena podle Disku');
+      check(document.querySelector('#toasts').textContent.indexOf('jen ke čtení') >= 0, 'hlášení „jen ke čtení“');
+      check(!F.load().log.slice(before).some(x => x.indexOf('PATCH') === 0 || x.indexOf('POST') === 0), 'čtenář nic nenahrál');
+      R.setTab('settings');
+      const panel = document.querySelector('#cloudPanel');
+      check(panel.textContent.indexOf('sdílený od vlastnik@example.com') >= 0 && panel.textContent.indexOf('jen ke čtení') >= 0, 'Nastavení: sdílený soubor jen ke čtení');
+      check(!!button('Přestat používat sdílený rozpis'), 'Nastavení: přestat používat sdílený rozpis');
+    }
+
     const fe = F.load().errors;
     check(fe.length === 0, 'požadavky na Drive API ve správném tvaru' + (fe.length ? ': ' + fe.join('; ') : ''));
     check(errors.length === 0, 'bez chyb JavaScriptu' + (errors.length ? ': ' + errors.join('; ') : ''));

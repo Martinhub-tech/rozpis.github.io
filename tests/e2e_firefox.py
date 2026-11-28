@@ -5,7 +5,8 @@ Spuštění z kořene projektu:  python tests/e2e_firefox.py [složka_pro_screen
 
 1. Verze otevřená ze souboru (file://): tests/e2e.js.
 2. Online verze s Google Diskem (http://127.0.0.1, Google nahrazen tests/fake_google.js):
-   tests/e2e_online.js po krocích A–D (dvě „zařízení“, konflikt, znovunačtení, odpojení).
+   tests/e2e_online.js po krocích A–E (dvě „zařízení“, konflikt, znovunačtení, odpojení,
+   kolega se sdíleným souborem jen ke čtení).
 
 Používá dočasný profil tests/tmp-ffprofile (po testu se smaže), v němž je povoleno
 čtení souborů z file:// (security.fileuri.strict_origin_policy = false).
@@ -88,6 +89,11 @@ def online(m):
         "C": """const t = JSON.parse(sessionStorage.getItem('rozpis.gtoken.v1'));
                 t.exp = Date.now() + 3 * 60000; sessionStorage.setItem('rozpis.gtoken.v1', JSON.stringify(t));""",
         "D": "sessionStorage.clear();",
+        "E": """const set = Storage.prototype.setItem;
+                const d = JSON.parse(localStorage.getItem('fake.drive')); d.as = 'reader'; set.call(localStorage, 'fake.drive', JSON.stringify(d));
+                Storage.prototype.setItem = function (k, v) { if (String(k).indexOf('rozpis.') !== 0) set.call(this, k, v); };
+                Object.keys(localStorage).filter(k => k.indexOf('rozpis.') === 0).forEach(k => localStorage.removeItem(k));
+                sessionStorage.clear();""",
     }
     try:
         m.navigate(url)

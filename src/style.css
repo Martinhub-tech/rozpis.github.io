@@ -356,7 +356,6 @@ thead .sticky-col { z-index: 3; }
 .problems li.error::before { background: var(--err); }
 .problems li.warn::before { background: #f59e0b; }
 .problems .days { color: var(--muted); }
-.print-only { display: none; }
 
 /* přehled + nastavení */
 .stats td { text-align: center; font-variant-numeric: tabular-nums; }
@@ -407,6 +406,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
   margin: 18px -22px 0; padding: 14px 22px 0; border-top: 1px solid var(--line);
 }
+/* dialog Export a tisk */
+.exp-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; }
+.exp-group { display: grid; gap: 5px; align-content: start; }
+.exp-head { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.exp-group label.check { font-size: 13.5px; }
+/* sloupec rozpisu, který není v exportu ani tisku */
+.roster th.noexp { color: var(--faint); text-decoration: line-through; }
 .checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; }
 .checklist label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
 .checklist label input { margin-top: 2px; }
@@ -441,34 +447,29 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* ---------- tisk ---------- */
+/* ---------- tisk rozpisu: list A4 (sestaví buildPrintSheet v app.js) ---------- */
+/* Na obrazovce je list mimo okno (jen kvůli změření), při tisku je vidět jen on. */
+.print-sheet { position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; background: #fff; }
+.ps-inner { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 8.5pt; line-height: 1.2; color: #000; }
+.ps-title { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 1mm; }
+.ps-month { text-align: center; font-weight: 600; font-size: 11pt; margin-bottom: 2.5mm; }
+.ps-table { width: 100%; border-collapse: collapse; }
+.ps-table th, .ps-table td {
+  border: 0.75pt solid #000; padding: 0.8pt 3pt; text-align: center; vertical-align: middle; white-space: nowrap;
+}
+.ps-table th { font-weight: 700; white-space: normal; }
+.ps-table th.c-NOTE, .ps-table td.c-NOTE { min-width: 38mm; }
+.ps-table td.c-NOTE { text-align: left; white-space: normal; font-size: 7pt; }
+.ps-table td.c-ODD { font-size: 7.5pt; }
+.ps-table tr.off > * { background: #d9d9d9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-table tr.off > td.c-DATE, .ps-table tr.off > td.c-DOW, .ps-table tr.off > td.c-SVC { font-weight: 700; }
+.ps-table td.soft { color: #444; font-style: italic; font-size: 7pt; }
+.ps-table td.halves { padding: 0; }
+.ps-table td.halves > div { padding: 0 3pt; }
+.ps-table td.halves > div + div { border-top: 0.5pt dashed #000; }
+.ps-note { font-size: 7.5pt; font-style: italic; margin: 1mm 0 0; }
 @media print {
-  body { background: #fff; font-size: 10pt; }
-  .app, .content { display: block; min-height: 0; }
-  .no-print, .toolbar, .problems-box, .appbar, .sidebar, .banner, .legend { display: none !important; }
-  main { padding: 0; }
-  .card { border: 0; padding: 0; margin: 0; box-shadow: none; }
-  .scroll { overflow: visible; max-height: none; width: auto; border: 0; border-radius: 0; }
-  table.grid { border-collapse: collapse; border: 0; border-radius: 0; overflow: visible; }
-  .print-only { display: block; }
-  .print-title { text-align: center; font-weight: 700; font-size: 14pt; margin-bottom: 2mm; }
-  .print-month { display: block; font-weight: 600; font-size: 11pt; margin-bottom: 3mm; text-align: center; }
-  table.roster { width: 100%; font-size: 8.5pt; }
-  .roster th, .roster td { border: 1px solid #000 !important; padding: 0.5pt 3pt; min-width: 0 !important; line-height: 1.15; color: #000; }
-  .roster td.c-ODD { white-space: nowrap; max-width: none; font-size: 7.5pt; }
-  body { line-height: normal; }
-  table.grid.roster thead th { position: static; background: #fff; padding: 0.5pt 3pt; font-size: inherit; color: #000; }
-  .roster td.c-DOW, .roster td.c-NOTE { color: #000; }
-  table.grid tbody tr:hover > td { filter: none; }
-  .roster td.err, .roster td.warn { background: inherit !important; box-shadow: none !important; }
-  .roster tr.off > * { background: #d9d9d9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .roster td.na { background: transparent !important; }
-  .roster tr.off td.na { background: #d9d9d9 !important; }
-  .roster td.locked::after { display: none; }
-  .roster td.c-NOTE { max-width: none; font-size: 7pt; }
-  .roster td.halves > div { padding: 0 3pt; }
-  .roster td.halves > div + div { border-top: 0.5pt dashed #000; }
-  .roster td.closed, .roster td.vacant { color: #444; font-size: 7pt; }
-  .print-note { font-size: 7.5pt; font-style: italic; margin: 1mm 0 0; }
-  .roster th.c-NOTE { width: 24%; min-width: 55mm !important; }
+  html, body { background: #fff !important; }
+  body > * { display: none !important; }
+  body > #printSheet { display: block !important; position: static; visibility: visible; left: auto; }
 }

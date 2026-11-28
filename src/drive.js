@@ -2,8 +2,9 @@
  * Google Disk: přihlášení (Google Identity Services) a čtení/zápis jednoho souboru
  * přes Drive API v3. Žádná logika synchronizace – ta je v sync.js.
  *
- * Oprávnění drive.file: aplikace vidí jen soubory, které sama vytvořila. Soubor je
- * soukromý ve vašem Disku; přístupový token platí hodinu a drží se jen v této kartě
+ * Oprávnění drive.file: aplikace vidí jen soubory, které uživatel s aplikací vytvořil nebo
+ * v ní vybral ve výběru souborů Google (Picker) – tak se otevře soubor sdílený jiným účtem.
+ * Soubor je soukromý ve vašem Disku; přístupový token platí hodinu a drží se jen v této kartě
  * prohlížeče (sessionStorage).
  */
 (function (root) {
@@ -12,8 +13,9 @@
   const API = 'https://www.googleapis.com/drive/v3';
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
   const GIS_SRC = 'https://accounts.google.com/gsi/client';
+  const GAPI_SRC = 'https://apis.google.com/js/api.js';
   const TOKEN_KEY = 'rozpis.gtoken.v1';
-  const FIELDS = 'id,name,version,modifiedTime,webViewLink,trashed';
+  const FIELDS = 'id,name,version,modifiedTime,webViewLink,trashed,ownedByMe,owners(emailAddress,displayName),capabilities(canEdit)';
   const TAG = "appProperties has { key='rozpis' and value='data' }";
 
   const cfg = () => root.ROZPIS_CONFIG || {};
@@ -130,9 +132,9 @@
     const j = await json(await call('GET', API + '/about?fields=user(emailAddress,displayName)'));
     return j && j.user ? { email: j.user.emailAddress || '', name: j.user.displayName || '' } : null;
   }
-  /** Nejnovější datový soubor aplikace na Disku (nebo null). */
+  /** Nejnovější vlastní datový soubor aplikace na Disku (nebo null). */
   async function find() {
-    const q = new URLSearchParams({ q: TAG + ' and trashed = false', orderBy: 'modifiedTime desc', pageSize: '10', spaces: 'drive', fields: 'files(' + FIELDS + ')' });
+    const q = new URLSearchParams({ q: TAG + " and 'me' in owners and trashed = false", orderBy: 'modifiedTime desc', pageSize: '10', spaces: 'drive', fields: 'files(' + FIELDS + ')' });
     const j = await json(await call('GET', API + '/files?' + q));
     return (j && j.files && j.files[0]) || null;
   }
@@ -156,6 +158,64 @@
     return json(await call('PATCH', UPLOAD + '/' + encodeURIComponent(id) + '?uploadType=media&fields=' + FIELDS, text, 'application/json; charset=UTF-8'));
   }
 
+  // ------------------------------------------------- výběr sdíleného souboru
+  /** Výběr souborů Google potřebuje klíč API (config.js → googleApiKey). */
+  function pickerSupported() { return supported() && !!cfg().googleApiKey; }
+  /** Číslo projektu Google Cloud = začátek Client ID („674730267302-…“). */
+  function appId() { return String(cfg().googleAppId || String(cfg().googleClientId).split('-')[0]); }
+  let pickerPromise = null;
+  function loadPicker() {
+    if (root.google && root.google.picker) return Promise.resolve();
+    if (!pickerPromise) {
+      pickerPromise = new Promise((resolve, reject) => {
+        const fail = () => { pickerPromise = null; reject(new Error('nelze načíst výběr souborů Google')); };
+        const load = () => root.gapi.load('picker', { callback: resolve, onerror: fail });
+        if (root.gapi && root.gapi.load) return load();
+        const s = document.createElement('script');
+        s.src = GAPI_SRC; s.async = true;
+        s.onload = load;
+        s.onerror = fail;
+        document.head.append(s);
+      });
+    }
+    return pickerPromise;
+  }
+  /**
+   * Okno Google pro výběr souboru, který s uživatelem sdílí jiný účet. Výběr zároveň
+   * aplikaci k souboru povolí. Vrací { id, name }, nebo null, když uživatel okno zavře.
+   */
+  async function pickShared() {
+    if (!pickerSupported()) throw new Error('výběr sdíleného souboru není nastaven (chybí klíč API v src/config.js)');
+    await loadPicker();
+    if (!hasToken()) throw authError();
+    const P = root.google.picker;
+    return new Promise(resolve => {
+      const view = new P.DocsView(P.ViewId.DOCS)
+        .setMimeTypes('application/json')
+        .setOwnedByMe(false)
+        .setMode(P.DocsViewMode.LIST);
+      new P.PickerBuilder()
+        .addView(view)
+        .setOAuthToken(token.t)
+        .setDeveloperKey(cfg().googleApiKey)
+        .setAppId(appId())
+        .setLocale('cs')
+        .setTitle('Vyberte soubor „' + (cfg().driveFileName || 'Rozpis – data.json') + '“, který s vámi někdo sdílí')
+        .setCallback(d => {
+          const action = d[P.Response.ACTION];
+          if (action === P.Action.PICKED) {
+            const doc = d[P.Response.DOCUMENTS][0];
+            resolve({ id: doc[P.Document.ID], name: doc[P.Document.NAME] });
+          } else if (action === P.Action.CANCEL) resolve(null);
+        })
+        .build()
+        .setVisible(true);
+    });
+  }
+
   loadToken();
-  root.RozpisDrive = { supported, ready, isReady, signIn, signingIn, signOut, hasToken, tokenLeft, user, find, meta, read, create, update };
+  root.RozpisDrive = {
+    supported, ready, isReady, signIn, signingIn, signOut, hasToken, tokenLeft,
+    user, find, meta, read, create, update, pickerSupported, pickShared,
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

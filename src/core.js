@@ -1226,6 +1226,12 @@
     return { cols, rows };
   }
 
+  /** Sloupce rozpisu pro export a tisk: všechny kromě skrytých (hide = klíče sloupců). */
+  function exportColumns(model, hide) {
+    const hidden = new Set(hide || []);
+    return model.cols.filter(c => !hidden.has(c.key));
+  }
+
   return {
     MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
     BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS,
@@ -1238,6 +1244,6 @@
     parseAbsenceSheet, makeContext, absenceOf, isAbsentHalf, servicePeople, isPostService, dailyBlockers,
     posGroup, daySlots, canDo, slotTitle, hungarian, proposeDaily,
     parseServicesText, serviceBlockers, fillServices, checkMonth,
-    mapLabel, absenceSummary, noteText, computeStats, clinicColumns, posText, rosterModel, abbrOf,
+    mapLabel, absenceSummary, noteText, computeStats, clinicColumns, posText, rosterModel, exportColumns, abbrOf,
   };
 });

@@ -54,6 +54,52 @@
     check(ws.getCell(5 + 23, lastCol).value === 'Ad 24-30. (do 6.12.), Bíl 24.', 'export: text 24. 11.');
     check(!!wb2.getWorksheet('Přehled') && !!wb2.getWorksheet('Kontrola'), 'export: listy Přehled a Kontrola');
 
+    // výběr sloupců pro export a tisk
+    R.setTab('roster');
+    R.openExport('xlsx');
+    const allCols = C.rosterModel(R.ctx(), []).cols;
+    const boxes = [...dlg.querySelectorAll('.exp-cols input[type=checkbox]')];
+    check(dlg.open && boxes.length === allCols.length && boxes.every(b => b.checked), 'export: dialog se všemi sloupci (' + boxes.length + ')');
+    const box = label => boxes.find(b => b.parentElement.textContent === label);
+    box('Den').click();
+    box('Stáže, dovolená').click();
+    check(JSON.stringify(R.state.exp.hide.slice().sort()) === JSON.stringify(['DOW', 'NOTE']), 'export: skryté sloupce Den a Stáže');
+    check(document.querySelectorAll('.roster th.noexp').length === 2, 'rozpis: vyřazené sloupce označené v záhlaví');
+    check(dlg.textContent.indexOf('vybráno ' + (allCols.length - 2) + ' z ' + allCols.length) >= 0, 'export: počet vybraných sloupců');
+    dlg.close();
+    const wb3 = new ExcelJS.Workbook();
+    await wb3.xlsx.load(await (await R.buildWorkbook()).xlsx.writeBuffer());
+    const ws3 = wb3.getWorksheet('Rozpis');
+    check(ws3.getCell(4, 2).value === 'Služba ST' && ws3.getRow(4).cellCount === allCols.length - 2, 'export: bez sloupců Den a Stáže');
+    check(ws3.getCell(4, ws3.getRow(4).cellCount).value !== 'Stáže, dovolená', 'export: poslední sloupec už není Stáže');
+    check(ws3.pageSetup.orientation === 'landscape' && ws3.pageSetup.fitToPage, 'export: A4 na šířku, na jednu stránku');
+
+    // tisk: list A4, zmenšený na jednu stránku
+    const MM = 96 / 25.4;
+    const fits = (o) => {
+      const r = document.querySelector('#printSheet .ps-inner').getBoundingClientRect();
+      const [pw, ph] = o === 'landscape' ? [281 * MM, 194 * MM] : [194 * MM, 281 * MM];
+      return r.width <= pw + 1 && r.height <= ph + 1;
+    };
+    let ps = R.buildPrintSheet();
+    check(ps && ps.orient === 'landscape' && ps.scale > 0.5 && ps.scale <= 1, 'tisk: široký rozpis na šířku (' + (ps && ps.scale.toFixed(2)) + ')');
+    check(document.querySelectorAll('#printSheet th').length === allCols.length - 2, 'tisk: jen vybrané sloupce');
+    check(fits(ps.orient), 'tisk: vejde se na A4');
+    check(/size: A4 landscape/.test(document.querySelector('#page-style').textContent), 'tisk: @page A4 na šířku');
+    R.state.exp.hide = allCols.filter(c => ['DATE', 'DOW', 'S:ST', 'S:ML'].indexOf(c.key) < 0).map(c => c.key);
+    ps = R.buildPrintSheet();
+    check(ps.orient === 'portrait' && fits('portrait'), 'tisk: jen služby → na výšku, vejde se');
+    R.state.exp.hide = [];
+    R.state.exp.orient = 'portrait';
+    ps = R.buildPrintSheet();
+    check(ps.orient === 'portrait' && fits('portrait') && ps.scale < 0.9, 'tisk: celý rozpis vynuceně na výšku → zmenšený, vejde se');
+    R.state.exp.orient = 'auto';
+    R.state.exp.hide = allCols.map(c => c.key);
+    check(R.buildPrintSheet() === null, 'tisk: bez sloupců nic');
+    R.state.exp.hide = [];
+    document.querySelector('#printSheet') && document.querySelector('#printSheet').remove();
+    R.render();
+
     for (const t of ['abs', 'svc', 'roster', 'stats', 'settings', 'help']) {
       R.setTab(t);
       const text = document.querySelector('#main').textContent;

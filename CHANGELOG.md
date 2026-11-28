@@ -2,9 +2,29 @@
 
 Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
+## Verze 2.4 – 28. 11. 2026 – výběr sloupců a tisk na A4
+
+- **Export a tisk rozpisu**: tlačítka *Export do Excelu* a *Tisk / PDF* otevřou dialog, ve kterém
+  se zaškrtnou sloupce pro export a tisk (datum, den, služby, jednotlivé pozice, oddělení, ambulance,
+  stáže/dovolená) a orientace stránky (automaticky / na výšku / na šířku). Výběr se pamatuje
+  v prohlížeči; vyřazené sloupce jsou v rozpisu v aplikaci přeškrtnuté v záhlaví.
+- **Tisk / PDF vždy na jednu stránku A4**: rozpis se pro tisk sestaví zvlášť, změří a zmenší tak,
+  aby se vešel (orientaci zvolí sám podle šířky). Uložení do PDF: v tisku tiskárna „Uložit jako PDF“.
+- Excel: jen vybrané sloupce, orientace podle šířky (nebo podle volby), tisk na 1 stránku A4.
+
+## Verze 2.3 – 28. 11. 2026 – sdílení rozpisu s kolegy
+
+- **Otevřít sdílený rozpis…** (v uvítání a v *Nastavení → Google Disk*): kolega, se kterým vlastník
+  sdílí na Disku soubor „Rozpis – data.json“, ho vybere v okně Google a pracuje s ním.
+  Role na Disku rozhoduje: **Čtenář** jen prohlíží (změny se neukládají, tlačítko ukazuje
+  *Jen ke čtení*), **Editor** může upravovat a změny vidí i vlastník.
+- Vlastní připojení hledá jen vlastní soubor účtu – sdílený soubor se nikdy nepoužije omylem.
+- Když vlastník sdílení zruší, aplikace kolegovi ohlásí, že soubor není dostupný (nic nového nevytvoří).
+- Nastavení: `googleApiKey` v `src/config.js` (klíč API pro Google Picker, návod v README).
+
 ## Verze 2.2 – 28. 11. 2026 – online verze a Google Disk
 
-- **Online verze** na GitHub Pages (https://rozpis.github.io/) –
+- **Online verze** na GitHub Pages (https://martinhub-tech.github.io/rozpis.github.io/) –
   funguje na počítači, tabletu i mobilu. Verze otevřená ze souboru funguje dál jako dřív.
 - **Ukládání na Google Disk.** Tlačítko *Google Disk* vlevo dole připojí váš účet Google.
   Nastavení a všechny měsíce se pak samy ukládají do souboru „Rozpis – data.json“ na vašem Disku

@@ -12,6 +12,10 @@
  *   – změněn na obou místech → uživatel vybere, kterou verzi ponechat
  *     (starší verze zůstanou v historii souboru na Disku).
  * Smazaný měsíc se na Disk zapíše jako null, aby se z jiného zařízení nevrátil.
+ *
+ * Sdílený soubor: vlastník sdílí svůj soubor na Disku s kolegou (Čtenář / Editor), kolega
+ * ho v aplikaci vybere (Google Picker). Bez práva úprav (Čtenář) se nic nenahrává a místní
+ * změny se vrátí podle Disku.
  */
 (function (root) {
   'use strict';
@@ -27,9 +31,10 @@
    *   local:   { get(k) → hodnota | null, base: {k: rev}, dirty: {k: rev} }
    *   remote:  { values: {k: hodnota | null}, revs: {k: rev} }, nebo null = soubor není
    *   resolve: {k: 'local' | 'remote'} – rozhodnutí uživatele u konfliktů
+   *   readOnly: soubor jen ke čtení → místní změny se zahodí (platí verze z Disku)
    * Vrací { take: {k: hodnota | null} (zapsat místně), conflicts: [k], base, dirty }.
    */
-  function merge(local, remote, resolve) {
+  function merge(local, remote, resolve, readOnly) {
     resolve = resolve || {};
     const base = Object.assign({}, local.base), dirty = Object.assign({}, local.dirty);
     const R = remote || { values: {}, revs: {} };
@@ -38,6 +43,11 @@
     for (const k of keys) {
       const rr = R.revs[k];
       const rv = R.values[k] == null ? null : R.values[k];
+      if (dirty[k] && readOnly) {
+        delete dirty[k];
+        if (rr !== undefined) { if (!same(local.get(k), rv)) take[k] = rv; base[k] = rr; }
+        continue;
+      }
       if (dirty[k]) {
         if (rr === undefined || rr === base[k]) continue;            // na Disku beze změny → nahrát
         if (same(local.get(k), rv)) { base[k] = rr; delete dirty[k]; continue; } // obsah stejný
@@ -91,17 +101,23 @@
   function create(o) {
     const now = o.now || (() => Date.now());
     const timers = o.timers || { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) };
-    const blank = () => ({ linked: false, fileId: null, version: null, email: '', fileLink: '', base: {}, dirty: {}, lastSync: null });
+    const blank = () => ({
+      linked: false, shared: false, readOnly: false, owner: '',
+      fileId: null, version: null, email: '', fileLink: '', base: {}, dirty: {}, lastSync: null,
+    });
     let meta = Object.assign(blank(), o.kv.get(META_KEY) || {});
     let state = meta.linked ? 'auth' : 'off', error = '', running = null, again = false, timer = null, offline = false, userTried = false;
 
     const saveMeta = () => o.kv.set(META_KEY, meta);
     const nDirty = () => Object.keys(meta.dirty).length;
     function info() {
-      return { state, error, linked: meta.linked, email: meta.email, lastSync: meta.lastSync, fileLink: meta.fileLink, pending: nDirty(), offline };
+      return {
+        state, error, linked: meta.linked, email: meta.email, lastSync: meta.lastSync, fileLink: meta.fileLink,
+        pending: meta.readOnly ? 0 : nDirty(), offline, shared: meta.shared, readOnly: meta.readOnly, owner: meta.owner,
+      };
     }
     function setState(s, err) { state = s; error = err || ''; if (o.status) o.status(info()); }
-    function idle() { return !meta.linked ? 'off' : !o.drive.hasToken() ? 'auth' : nDirty() ? 'pending' : 'ok'; }
+    function idle() { return !meta.linked ? 'off' : !o.drive.hasToken() ? 'auth' : nDirty() && !meta.readOnly ? 'pending' : 'ok'; }
 
     /** Místní změna klíče k (volá úložiště aplikace). */
     function touched(k) {
@@ -115,7 +131,7 @@
       timers.clear(timer);
       timer = null;
       if (!o.drive.hasToken()) { if (!running) setState(idle()); return; }
-      if (!running) setState('pending');
+      if (!running && !meta.readOnly) setState('pending');
       timer = timers.set(() => { timer = null; run(); }, ms);
     }
 
@@ -152,19 +168,29 @@
       // 1. najít soubor na Disku
       let file = meta.fileId ? await o.drive.meta(meta.fileId) : null;
       if (file && file.trashed) file = null;
+      if (!file && meta.shared) {
+        throw new Error('sdílený soubor není dostupný – vlastník ho možná přestal sdílet nebo ho smazal');
+      }
       if (!file) {
         file = await o.drive.find();
         meta.fileId = file ? file.id : null;
         meta.version = null;
       }
-      if (file) meta.fileLink = file.webViewLink || meta.fileLink;
+      if (file) {
+        meta.fileLink = file.webViewLink || meta.fileLink;
+        meta.readOnly = !!(file.capabilities && file.capabilities.canEdit === false);
+        const own = file.owners && file.owners[0];
+        meta.owner = file.ownedByMe === false && own ? (own.emailAddress || own.displayName || '') : '';
+      }
+      // jen ke čtení a místní změny → stáhnout a vrátit je podle Disku
+      const revert = meta.readOnly && nDirty() > 0;
       // 2. stáhnout a sloučit, pokud se soubor od poslední synchronizace změnil (nebo neexistuje)
-      if (!file || String(file.version) !== String(meta.version)) {
+      if (!file || String(file.version) !== String(meta.version) || revert) {
         if (file) setState('sync');
         const remote = file ? parseDoc(await o.drive.read(file.id)) : null;
         if (o.busy && o.busy()) throw Object.assign(new Error('busy'), { busy: true });
         o.flush();
-        let res = merge(localView(), remote);
+        let res = merge(localView(), remote, null, meta.readOnly);
         if (res.conflicts.length) {
           setState('conflict');
           const choice = await o.askConflicts(res.conflicts.map(k => ({
@@ -183,7 +209,13 @@
         meta.dirty = res.dirty;
         meta.version = file ? String(file.version) : null;
         saveMeta();
-        if (changed.length) o.applied(changed);
+        if (changed.length) o.applied(changed, { reverted: revert });
+      }
+      if (meta.readOnly) { // nic se nenahrává
+        meta.dirty = {};
+        meta.lastSync = new Date(now()).toISOString();
+        saveMeta();
+        return;
       }
       // 3. nahrát místní změny (nový soubor vždy obsahuje aspoň nastavení)
       o.flush();
@@ -230,6 +262,24 @@
         return run();
       }, e => { setState(idle(), meta.linked ? '' : e.message); throw e; });
     }
+    /**
+     * Používat soubor, který s uživatelem sdílí jiný účet ({ id } z výběru souborů Google).
+     * Data v prohlížeči se nahradí obsahem souboru; vlastní soubor na Disku zůstane beze změny.
+     */
+    function useShared(f) {
+      o.flush();
+      timers.clear(timer);
+      meta = Object.assign(blank(), { linked: true, shared: true, fileId: f.id, email: meta.email });
+      saveMeta();
+      return run();
+    }
+    /** Přihlásit (je-li třeba – z kliknutí), vybrat sdílený soubor a načíst ho. null = výběr zrušen. */
+    function connectShared() {
+      offline = false;
+      let p;
+      try { p = o.drive.hasToken() ? Promise.resolve() : o.drive.signIn(meta.email); } catch (e) { p = Promise.reject(e); }
+      return p.then(() => o.drive.pickShared()).then(f => (f ? useShared(f).then(() => f) : null));
+    }
     /** Odpojit toto zařízení (data v prohlížeči i na Disku zůstanou). */
     function unlink() {
       timers.clear(timer);
@@ -241,11 +291,11 @@
     function workOffline() { offline = true; setState(idle()); }
 
     return {
-      touched, run, connect, unlink, workOffline, info,
+      touched, run, connect, connectShared, useShared, unlink, workOffline, info,
       linked: () => meta.linked,
       offline: () => offline,
       /** Neuložené změny, které by se zavřením stránky na Disk nedostaly. */
-      unsaved: () => meta.linked && o.drive.hasToken() && (nDirty() > 0 || !!running),
+      unsaved: () => meta.linked && !meta.readOnly && o.drive.hasToken() && (nDirty() > 0 || !!running),
       refresh: () => setState(running ? 'sync' : state === 'conflict' || state === 'error' ? state : idle(), error),
     };
   }

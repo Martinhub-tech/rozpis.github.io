@@ -24,35 +24,47 @@ function ok(v, msg) { if (!v) throw new Error(msg || 'expected truthy'); }
 function Cloud() {
   const files = {};
   let next = 1, clock = 0;
-  const pub = f => ({ id: f.id, name: 'Rozpis – data.json', version: String(f.version), trashed: f.trashed, webViewLink: 'https://drive/' + f.id });
+  // účty: vlastník souboru (f.owner) a sdílení (f.shares = {účet: 'reader' | 'writer'})
+  const role = (f, acc) => (f.owner === acc ? 'owner' : (f.shares || {})[acc] || null);
+  const pub = (f, acc) => ({
+    id: f.id, name: 'Rozpis – data.json', version: String(f.version), trashed: f.trashed, webViewLink: 'https://drive/' + f.id,
+    ownedByMe: f.owner === acc, owners: [{ emailAddress: f.owner + '@example.com' }],
+    capabilities: { canEdit: role(f, acc) !== 'reader' },
+  });
   return {
     files,
     hooks: {},
     count: { read: 0, write: 0 },
     view(dev) {
-      const c = this;
+      const c = this, acc = dev.account;
+      const get = id => (files[id] && role(files[id], acc) ? files[id] : null);
       return {
         hasToken: () => dev.token,
         signIn: () => { dev.token = true; return Promise.resolve(); },
         signOut: () => { dev.token = false; },
-        user: async () => ({ email: 'ja@example.com' }),
-        find: async () => {
-          const f = Object.values(files).filter(x => !x.trashed).sort((a, b) => b.mt - a.mt)[0];
-          return f ? pub(f) : null;
+        user: async () => ({ email: acc + '@example.com' }),
+        find: async () => { // jen vlastní soubory ('me' in owners)
+          const f = Object.values(files).filter(x => !x.trashed && x.owner === acc).sort((a, b) => b.mt - a.mt)[0];
+          return f ? pub(f, acc) : null;
         },
         meta: async id => {
           if (c.hooks.beforeMeta) { const h = c.hooks.beforeMeta; c.hooks.beforeMeta = null; await h(); }
-          return files[id] ? pub(files[id]) : null;
+          return get(id) ? pub(get(id), acc) : null;
         },
-        read: async id => { c.count.read++; return files[id] ? files[id].text : null; },
-        create: async text => { c.count.write++; const id = 'f' + next++; files[id] = { id, text, version: 1, trashed: false, mt: ++clock }; return pub(files[id]); },
+        read: async id => { c.count.read++; return get(id) ? get(id).text : null; },
+        create: async text => { c.count.write++; const id = 'f' + next++; files[id] = { id, text, version: 1, trashed: false, mt: ++clock, owner: acc, shares: {} }; return pub(files[id], acc); },
         update: async (id, text) => {
           c.count.write++;
-          const f = files[id];
+          const f = get(id);
           if (!f) return null;
+          if (role(f, acc) === 'reader') throw Object.assign(new Error('Google Disk odpověděl chybou 403'), { status: 403 });
           if (c.hooks.duringUpload) { const h = c.hooks.duringUpload; c.hooks.duringUpload = null; h(); }
           f.text = text; f.version++; f.mt = ++clock;
-          return pub(f);
+          return pub(f, acc);
+        },
+        pickShared: async () => {
+          const f = Object.values(files).find(x => !x.trashed && (x.shares || {})[acc]);
+          return f ? { id: f.id, name: 'Rozpis – data.json' } : null;
         },
       };
     },
@@ -66,7 +78,7 @@ const DEFAULT_SETTINGS = { department: 'NEUROLOGIE', employees: [] };
 function Device(cloud, opts) {
   opts = opts || {};
   const ls = {}, kv = {};
-  const dev = { token: true, applied: [], asked: [], choice: 'choice' in opts ? opts.choice : 'remote', states: [] };
+  const dev = { token: true, account: opts.account || 'ja', applied: [], appliedHow: [], asked: [], choice: 'choice' in opts ? opts.choice : 'remote', states: [] };
   const store = {
     keys: () => Object.keys(ls),
     get: k => (k in ls ? JSON.parse(ls[k]) : null),
@@ -78,7 +90,7 @@ function Device(cloud, opts) {
     kv: { get: k => (k in kv ? JSON.parse(kv[k]) : null), set: (k, v) => { kv[k] = JSON.stringify(v); } },
     meaningful: (k, v) => (k === 'settings' ? JSON.stringify(v) !== JSON.stringify(DEFAULT_SETTINGS) : !!(v && v.data)),
     flush: () => { if (dev.flushHook) dev.flushHook(); },
-    applied: keys => dev.applied.push(...keys),
+    applied: (keys, how) => { dev.applied.push(...keys); dev.appliedHow.push(how || {}); },
     askConflicts: async list => { dev.asked.push(list); return dev.choice; },
     status: i => dev.states.push(i.state),
     busy: () => !!dev.busy,
@@ -374,6 +386,93 @@ test('nepřipojené zařízení nic nesleduje; odpojení zachová místní data'
   A.put('settings', { s: 2 });
   eq(A.sync.info().pending, 0);
 });
+// ------------------------------------------------------- sdílení s kolegou
+async function ownerWithData(cloud) {
+  const A = Device(cloud);
+  A.put('settings', { s: 'vlastnik' });
+  A.put('2026-12', { data: 'prosinec' });
+  await A.sync.connect();
+  return A;
+}
+test('kolega (Čtenář) otevře sdílený rozpis: data převzata, nic nenahraje', async () => {
+  const cloud = Cloud();
+  const A = await ownerWithData(cloud);
+  const file = Object.values(cloud.files)[0];
+  file.shares.kolega = 'reader';
+  const K = Device(cloud, { account: 'kolega' });
+  K.put('settings', { s: 'kolegovo vlastni' });
+  K.put('2027-01', { data: 'jen u kolegy' });
+  const f = await K.sync.connectShared();
+  eq(f.id, file.id);
+  eq(K.get('settings'), { s: 'vlastnik' }, 'nastavení vlastníka (bez dotazu)');
+  eq(K.get('2026-12'), { data: 'prosinec' });
+  eq(K.asked.length, 0);
+  const i = K.sync.info();
+  eq([i.state, i.shared, i.readOnly, i.owner], ['ok', true, true, 'ja@example.com']);
+  eq(Object.keys(cloud.files).length, 1, 'kolega si nevytvořil vlastní soubor');
+  const v = file.version;
+  // místní změna u čtenáře se vrátí podle Disku a nic se nenahraje
+  K.put('2026-12', { data: 'zmena ctenare' });
+  eq(K.sync.info().pending, 0, 'čtenář nemá neodeslané změny');
+  ok(!K.sync.unsaved(), 'při zavření se neptá');
+  await K.sync.run();
+  eq(K.get('2026-12'), { data: 'prosinec' });
+  ok(K.appliedHow.some(x => x.reverted), 'hlášení o vrácení změn');
+  eq(file.version, v, 'soubor beze změny');
+  eq(K.sync.info().state, 'ok');
+  // vlastník změní → čtenář uvidí
+  A.put('2026-12', { data: 'nova verze' });
+  await A.sync.run();
+  await K.sync.run();
+  eq(K.get('2026-12'), { data: 'nova verze' });
+});
+test('kolega (Editor) může upravovat, vlastník změny vidí', async () => {
+  const cloud = Cloud();
+  const A = await ownerWithData(cloud);
+  Object.values(cloud.files)[0].shares.kolega = 'writer';
+  const K = Device(cloud, { account: 'kolega' });
+  await K.sync.connectShared();
+  eq(K.sync.info().readOnly, false);
+  K.put('2026-12', { data: 'od kolegy' });
+  await K.sync.run();
+  await A.sync.run();
+  eq(A.get('2026-12'), { data: 'od kolegy' });
+  eq(Object.keys(cloud.files).length, 1);
+});
+test('výběr zrušen → nic se nezmění', async () => {
+  const cloud = Cloud();
+  await ownerWithData(cloud);                         // nic nesdíleno → výběr nic nevrátí
+  const K = Device(cloud, { account: 'kolega' });
+  K.put('settings', { s: 'k' });
+  eq(await K.sync.connectShared(), null);
+  eq(K.sync.linked(), false);
+  eq(K.get('settings'), { s: 'k' });
+});
+test('vlastník přestane sdílet → chyba, žádný nový soubor u kolegy', async () => {
+  const cloud = Cloud();
+  await ownerWithData(cloud);
+  const file = Object.values(cloud.files)[0];
+  file.shares.kolega = 'reader';
+  const K = Device(cloud, { account: 'kolega' });
+  await K.sync.connectShared();
+  delete file.shares.kolega;
+  await K.sync.run();
+  eq(K.sync.info().state, 'error');
+  ok(/přestal sdílet/.test(K.sync.info().error), K.sync.info().error);
+  eq(Object.keys(cloud.files).length, 1);
+  eq(K.get('settings'), { s: 'vlastnik' }, 'data v prohlížeči zůstanou');
+});
+test('vlastní připojení kolegy nenajde cizí soubor (jen vlastní)', async () => {
+  const cloud = Cloud();
+  await ownerWithData(cloud);
+  Object.values(cloud.files)[0].shares.kolega = 'writer';
+  const K = Device(cloud, { account: 'kolega' });
+  K.put('settings', { s: 'k' });
+  await K.sync.connect();
+  eq(Object.keys(cloud.files).length, 2, 'kolega má vlastní soubor');
+  eq(K.sync.info().shared, false);
+});
+
 test('stav synchronizace přežije znovunačtení stránky', async () => {
   const cloud = Cloud();
   const A = Device(cloud);
