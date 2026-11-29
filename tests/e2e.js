@@ -85,6 +85,8 @@
     check(ps && ps.orient === 'landscape' && ps.scale > 0.5 && ps.scale <= 1, 'tisk: široký rozpis na šířku (' + (ps && ps.scale.toFixed(2)) + ')');
     check(document.querySelectorAll('#printSheet th').length === allCols.length - 2, 'tisk: jen vybrané sloupce');
     check(fits(ps.orient), 'tisk: vejde se na A4');
+    const rowH = () => [...document.querySelectorAll('#printSheet tbody tr')].map(tr => Math.round(tr.getBoundingClientRect().height * 10));
+    check(new Set(rowH()).size === 1, 'tisk: všechny řádky stejně vysoké');
     check(/size: A4 landscape/.test(document.querySelector('#page-style').textContent), 'tisk: @page A4 na šířku');
     R.state.exp.hide = allCols.filter(c => ['DATE', 'DOW', 'S:ST', 'S:ML'].indexOf(c.key) < 0).map(c => c.key);
     ps = R.buildPrintSheet();
@@ -93,6 +95,14 @@
     R.state.exp.orient = 'portrait';
     ps = R.buildPrintSheet();
     check(ps.orient === 'portrait' && fits('portrait') && ps.scale < 0.9, 'tisk: celý rozpis vynuceně na výšku → zmenšený, vejde se');
+    // celý rozpis: dvě zkratky pod sebou / zalomená poznámka → bez vyrovnání by řádky měly různou výšku
+    const trs = [...document.querySelectorAll('#printSheet tbody tr')];
+    const fixedH = trs.map(tr => tr.style.height);
+    trs.forEach(tr => { tr.style.height = ''; });
+    const natural = trs.map(tr => Math.round(tr.getBoundingClientRect().height * 10));
+    trs.forEach((tr, i) => { tr.style.height = fixedH[i]; });
+    check(new Set(natural).size > 1 && new Set(rowH()).size === 1 && rowH()[0] >= Math.max(...natural),
+      'tisk na výšku: všechny řádky stejně vysoké jako nejvyšší (' + Math.min(...natural) / 10 + '–' + Math.max(...natural) / 10 + ' → ' + rowH()[0] / 10 + ' px)');
     R.state.exp.orient = 'auto';
     R.state.exp.hide = allCols.map(c => c.key);
     check(R.buildPrintSheet() === null, 'tisk: bez sloupců nic');
@@ -133,6 +143,35 @@
     check(R.state.M.assign[3].JIP3.AM === 'holinska' && R.state.M.assign[4].JIP3.PM === 'holinska', 'Hol na JIP 3');
     check(C.checkMonth(R.ctx()).filter(p => p.sev === 'error' && !(p.key || '').startsWith('S:')).length === 0, 'návrh s JIP mladším bez chyb');
 
+    // ambulance z Nastavení: rozepsat, uzamknout (návrh ani změna Nastavení je nezmění), odemknout
+    const S = R.state.S;
+    S.employees.find(e => e.id === 'zakova').comp.push('A:Sono');
+    S.clinics.find(a => a.id === 'a1').usual = 'zakova';
+    R.render();
+    const tbtn = label => [...document.querySelectorAll('.toolbar button')].find(b => b.textContent === label);
+    const sonoCells = () => C.buildCalendar(2026, 11, R.state.M.dayOverrides).filter(cd => cd.working && cd.isoDow === 1).map(cd => R.state.M.assign[cd.day]['C:a1']);
+    tbtn('Rozepsat ambulance').click();
+    check(JSON.stringify(sonoCells().map(v => v.AM)) === JSON.stringify(['zakova', 'zakova', null, 'zakova', 'zakova']), 'Rozepsat ambulance: Žák na Sono dop. (16. 11. dovolená)');
+    check(R.state.M.assign[3].JIP3.AM === 'holinska', 'Rozepsat ambulance: pozice beze změny');
+    tbtn('Uzamknout ambulance').click();
+    check(sonoCells().every(v => v.lock) && !!tbtn('Odemknout ambulance') && !tbtn('Uzamknout ambulance'), 'Uzamknout ambulance: vše zamčeno, tlačítko → Odemknout');
+    check(document.querySelectorAll('.roster td.c-CLIN.locked').length > 0, 'zamčené ambulance mají v rozpisu modrý roh');
+    S.clinics.find(a => a.id === 'a1').usual = null;
+    R.propose(0);
+    check(sonoCells()[0].AM === 'zakova', 'zamčená ambulance přežije návrh i změnu Nastavení');
+    tbtn('Odemknout ambulance').click();
+    check(sonoCells().every(v => !v.lock) && !!tbtn('Uzamknout ambulance'), 'Odemknout ambulance');
+    R.propose(0);
+    check(sonoCells().every(v => v.AM === null), 'po odemčení návrh použije nové Nastavení (bez obvyklého lékaře)');
+
+    // Konz 1 ne dva dny po sobě (návrh i kontrola)
+    const cal = C.buildCalendar(2026, 11, R.state.M.dayOverrides);
+    const k1rep = cal.filter(cd => cd.working && cal[cd.day - 2] && cal[cd.day - 2].working).filter(cd => {
+      const a = R.state.M.assign[cd.day].K1, b = R.state.M.assign[cd.day - 1].K1;
+      return [a.AM, a.PM].some(x => x && (x === b.AM || x === b.PM));
+    }).map(cd => cd.day);
+    check(k1rep.length === 0, 'Konz 1 nikdy dva dny po sobě (' + k1rep.join(', ') + ')');
+
     // ambulance: neobsazeno → zavřeno přes dialog
     const sono = col('Sono dop.');
     check(document.querySelector('#r-2').children[sono].textContent === 'neobsazeno', 'ambulance bez lékaře: „neobsazeno“');
@@ -141,6 +180,32 @@
     check(document.querySelector('#r-2').children[sono].textContent === 'zavřeno' && R.state.M.assign[2]['C:a1'].closed, 'ambulance zavřena');
     R.propose(2);
     check(R.state.M.assign[2]['C:a1'].closed === true, 'zavřená ambulance přežije nový návrh');
+
+    // Nastavení: váhy doplňování služeb a „Ne 2 dny po sobě“
+    R.setTab('settings');
+    const wIn = key => document.querySelector('input[data-weight="' + key + '"]');
+    check(['perService', 'perWeekend', 'nearby', 'random'].every(k => wIn(k) && Number(wIn(k).value) === C.SERVICE_WEIGHTS[k]), 'Nastavení: váhy služeb s výchozími hodnotami');
+    wIn('random').value = '0'; wIn('random').dispatchEvent(new Event('input'));
+    wIn('nearby').value = '30'; wIn('nearby').dispatchEvent(new Event('input'));
+    check(R.state.S.serviceWeights.random === 0 && R.state.S.serviceWeights.nearby === 30, 'Nastavení: změna vah se uloží');
+    wIn('nearby').value = ''; wIn('nearby').dispatchEvent(new Event('input')); wIn('nearby').dispatchEvent(new Event('change'));
+    check(R.state.S.serviceWeights.nearby === 4 && wIn('nearby').value === '4', 'Nastavení: prázdná váha = výchozí');
+    const posHead = [...document.querySelectorAll('.pos-grid thead th')].map(th => th.textContent);
+    const ncol = posHead.indexOf('Ne 2 dny po sobě');
+    const k1box = document.querySelector('.pos-grid tbody tr').children[ncol].querySelector('input');
+    check(ncol > 0 && k1box.checked, 'Nastavení: Konz 1 „Ne 2 dny po sobě“ zaškrtnuto');
+    R.setTab('svc');
+    check(document.querySelector('#main').textContent.indexOf('(nyní 10 / 6 / 4 / 0)') >= 0, 'Služby: odkaz na váhy s aktuálními hodnotami');
+    const saveM = JSON.stringify(R.state.M.services);
+    const fillBtn = [...document.querySelectorAll('#main button')].find(b => b.textContent === 'Doplnit prázdné služby');
+    R.state.M.services = {}; fillBtn.click();
+    const f1 = JSON.stringify(R.state.M.services);
+    R.state.M.services = {}; R.render();
+    [...document.querySelectorAll('#main button')].find(b => b.textContent === 'Doplnit prázdné služby').click();
+    check(Object.keys(R.state.M.services).length === 30 && JSON.stringify(R.state.M.services) === f1, 'Doplnit prázdné služby s náhodou 0 → pokaždé stejně');
+    R.state.M.services = JSON.parse(saveM);
+    R.state.S.serviceWeights = Object.assign({}, C.SERVICE_WEIGHTS);
+    R.render();
 
     // úprava nepřítomnosti kliknutím v mřížce
     R.setTab('abs');

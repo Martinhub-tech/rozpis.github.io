@@ -2,6 +2,28 @@
 
 Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
+## Verze 2.5 – 29. 11. 2026 – ambulance z Nastavení, Konz 1, váhy služeb, tisk
+
+- **Ambulance se rozepisují jako první, z pevného rozpisu v Nastavení.** Nové tlačítko
+  *Rozepsat ambulance* (záložka Rozpis) obsadí ambulance celého měsíce podle *Nastavení → Ambulance*
+  (obvyklý lékař, když může; jinak „neobsazeno“, případně zástup). Konz, JIP ani oddělení nemění.
+  *Navrhnout denní provoz* teď také nejdřív obsadí ambulance a teprve zbylé lékaře rozdělí na Konz
+  a JIP, takže ambulance mají vždy přednost (dřív mohl návrh obvyklého lékaře v nouzi dát na JIP).
+- **Uzamknout ambulance / Odemknout ambulance**: jedním tlačítkem zamkne všechny ambulance měsíce
+  (dosud nerozepsané nejdřív doplní z Nastavení). Nový návrh, *Jiná varianta* ani pozdější změna
+  Nastavení je pak nezmění. Zavřené ambulance zůstanou zavřené i po odemčení.
+- **Konz 1 nemá stejný lékař dva dny po sobě** (kalendářní dny; pátek a pondělí nevadí). Hlídá to
+  návrh i kontrola (chyba u obou dnů). Nastavitelné u každé pozice: *Nastavení → Pozice →
+  Ne 2 dny po sobě* (výchozí jen Konz 1). Návrh respektuje i ručně zamčenou Konz 1 následujícího dne.
+  Na přelomu měsíce se nehlídá (poslední den předchozího měsíce aplikace nezná).
+- **Váhy doplňování služeb v aplikaci**: *Nastavení → Doplňování služeb – váhy* (rovnoměrnost služeb,
+  rovnoměrnost víkendů, penalizace služby ob den, náhoda). Ukládají se s nastavením (záloha i Google
+  Disk); prázdné pole = výchozí hodnota, tlačítko *Výchozí hodnoty* vrátí 10 / 6 / 4 / 3. Odkaz a
+  aktuální hodnoty jsou i u tlačítka *Doplnit prázdné služby*.
+- **Tisk / PDF: všechny řádky dní jsou stejně vysoké** – jako nejvyšší řádek (dělený den se dvěma
+  zkratkami nebo zalomená poznámka). Rozpis se dál zmenší na jednu stránku A4.
+- Nastavení ze starší verze se doplní samo (Konz 1 dostane pravidlo „Ne 2 dny po sobě“).
+
 ## Verze 2.4 – 28. 11. 2026 – výběr sloupců a tisk na A4
 
 - **Export a tisk rozpisu**: tlačítka *Export do Excelu* a *Tisk / PDF* otevřou dialog, ve kterém

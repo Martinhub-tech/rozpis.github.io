@@ -13,7 +13,9 @@
  *
  * Pozice: usual = přednostní lékař (id zaměstnance), nebo '@jipml' = „JIP mladší
  * měsíce“ (vybírá se v záložce Rozpis pro každý měsíc). noService = pozici nesmí
- * dostat lékař, který má ten den službu (Konz 1).
+ * dostat lékař, který má ten den službu (Konz 1). noConsecutive = stejný lékař ji nesmí
+ * mít dva kalendářní dny po sobě (Konz 1).
+ * serviceWeights chybí = výchozí váhy doplňování služeb (SERVICE_WEIGHTS v core.js).
  */
 (function (root) {
   'use strict';
@@ -23,7 +25,7 @@
   }, extra || {});
 
   root.ROZPIS_DEFAULTS = {
-    version: 2,
+    version: 3,
     department: 'NEUROLOGIE',
     jipMin: 2,
     oddMin: 2,
@@ -32,11 +34,11 @@
     clinicSubstitute: false,  // ambulanci bez obvyklého lékaře nechat neobsazenou
     googleUrl: '',
     positions: [
-      { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
-      { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
-      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: 'adamova' },
-      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: 'benesova' },
-      { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: '@jipml' },
+      { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, noConsecutive: true, usual: null },
+      { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, noConsecutive: false, usual: null },
+      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, noConsecutive: false, usual: 'adamova' },
+      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, noConsecutive: false, usual: 'benesova' },
+      { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, noConsecutive: false, usual: '@jipml' },
     ],
     employees: [
       E('vavra', 'Vávra', 'Vá', ['ST', 'JIP_ST']),

@@ -43,3 +43,15 @@ Uprava 28.11.
 
 - Uprav mi html kod, Je tam dlouhy text asi nejakeho ukazkoveho rozdeleni. Ted uz mam zalohu a chtel bych moznost nahrani zalohy ze souboru json. 
 
+
+
+
+Uprava 29.11.
+
+- Udelej mi aby rozpis ambulanci byl generovan z pevnych dat v nastaveni. At je to primarne pred generaci rozpisu. Dej mi tam taky tlacitko na uzamceni vsech ambulanci.
+
+- Do algoritmu chci taky aby nebyli pozice konz1 dva dny po sobe.
+
+- Pri generaci pdf at jsou vsechny radky jsou stejne dlouhe.
+
+- Dej mi taky do nastaveni moznost zmeny parametru Service weights. At je muzu kdyztak upravit pred vypoctem jednoduse v aplikaci.

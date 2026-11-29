@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="cs">
 <head>
-<!-- Rozpis služeb – sestaveno 2026-11-28 20:29 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
+<!-- Rozpis služeb – sestaveno 2026-11-29 11:58 z adresáře src/ (needitovat, upravujte src/ a spusťte build.py).
      Dlouhý blok na konci souboru je knihovna ExcelJS pro práci se soubory .xlsx. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -561,7 +561,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
  *
  * Pozice: usual = přednostní lékař (id zaměstnance), nebo '@jipml' = „JIP mladší
  * měsíce“ (vybírá se v záložce Rozpis pro každý měsíc). noService = pozici nesmí
- * dostat lékař, který má ten den službu (Konz 1).
+ * dostat lékař, který má ten den službu (Konz 1). noConsecutive = stejný lékař ji nesmí
+ * mít dva kalendářní dny po sobě (Konz 1).
+ * serviceWeights chybí = výchozí váhy doplňování služeb (SERVICE_WEIGHTS v core.js).
  */
 (function (root) {
   'use strict';
@@ -571,7 +573,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   }, extra || {});
 
   root.ROZPIS_DEFAULTS = {
-    version: 2,
+    version: 3,
     department: 'NEUROLOGIE',
     jipMin: 2,
     oddMin: 2,
@@ -580,11 +582,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     clinicSubstitute: false,  // ambulanci bez obvyklého lékaře nechat neobsazenou
     googleUrl: '',
     positions: [
-      { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
-      { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
-      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: 'adamova' },
-      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: 'benesova' },
-      { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: '@jipml' },
+      { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, noConsecutive: true, usual: null },
+      { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, noConsecutive: false, usual: null },
+      { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, noConsecutive: false, usual: 'adamova' },
+      { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, noConsecutive: false, usual: 'benesova' },
+      { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, noConsecutive: false, usual: '@jipml' },
     ],
     employees: [
       E('vavra', 'Vávra', 'Vá', ['ST', 'JIP_ST']),
@@ -701,13 +703,14 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
    * Váhy návrhu denního provozu (proposeDaily). Každý půlden se hledá přiřazení
    * lékařů na místa s nejnižší součtovou „cenou“: záporné číslo = přednost,
    * kladné = penalizace. Zakázané kombinace (kompetence, nepřítomnost, den po
-   * službě, …) se neřeší vahami, ty jsou vyloučené vždy. Návod: CHEATSHEET.md.
+   * službě, …) se neřeší vahami, ty jsou vyloučené vždy. Ambulance se obsazují
+   * předem z Nastavení (proposeClinics), vahami se řídí jen výběr zástupu.
+   * Návod: CHEATSHEET.md.
    */
   const WEIGHTS = {
     base: 10,             // základní cena každého přiřazení
     emptyOptional: 200,   // neobsazené nepovinné místo (JIP 1): obsadí se, je-li kdo volný
-    clinicUsual: -50,     // obvyklý lékař ambulance
-    clinicCount: 3,       // × počet dosavadních ambulancí lékaře v měsíci (zástupy rovnoměrně)
+    clinicCount: 3,       // zástup na ambulanci: × počet dosavadních ambulancí lékaře v měsíci (rovnoměrně)
     posUsual: -25,        // přednostní lékař pozice (např. Ad na JIP 1, Ben na JIP 2)
     juniorUsual: -80,     // JIP mladší měsíce na své pozici (JIP 3)
     juniorComp: -8,       // na pozici JIP mladší měsíce jiný lékař s kompetencí JIP mladší (bez JIP starší)
@@ -725,8 +728,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   };
 
   /*
-   * Váhy „Doplnit prázdné služby“ (fillServices). Mezi lékaři, kteří službu smějí
-   * mít, vyhraje ten s nejnižším skóre. Návod: CHEATSHEET.md.
+   * Výchozí váhy „Doplnit prázdné služby“ (fillServices). Mezi lékaři, kteří službu
+   * smějí mít, vyhraje ten s nejnižším skóre. Hodnoty lze měnit v aplikaci
+   * (Nastavení → Doplňování služeb, ukládají se do S.serviceWeights); tady jsou
+   * jen výchozí. Návod: CHEATSHEET.md.
    */
   const SERVICE_WEIGHTS = {
     perService: 10,  // × počet služeb lékaře v měsíci (rovnoměrnost)
@@ -734,6 +739,24 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     nearby: 4,       // lékař má službu ob den (o 2 dny dříve nebo později)
     random: 3,       // náhoda 0 až 3 (každé kliknutí na tlačítko dá jiný výsledek)
   };
+  /** Popisky vah služeb pro Nastavení (pořadí = pořadí polí). */
+  const SERVICE_WEIGHT_INFO = [
+    { key: 'perService', label: 'Rovnoměrnost služeb', help: 'přičte se za každou službu, kterou už lékař v měsíci má' },
+    { key: 'perWeekend', label: 'Rovnoměrnost víkendů a svátků', help: 'za každou víkendovou/sváteční službu (jen při obsazování víkendu/svátku)' },
+    { key: 'nearby', label: 'Penalizace služby ob den', help: 'lékař má službu o 2 dny dříve nebo později' },
+    { key: 'random', label: 'Náhoda', help: 'náhodně 0 až tato hodnota (0 = pokaždé stejný výsledek)' },
+  ];
+
+  /** Váhy služeb z nastavení (chybějící nebo neplatné hodnoty = výchozí). */
+  function serviceWeights(S) {
+    const src = (S && S.serviceWeights) || {};
+    const out = {};
+    for (const k in SERVICE_WEIGHTS) {
+      const v = src[k];
+      out[k] = v !== '' && v != null && isFinite(Number(v)) ? Number(v) : SERVICE_WEIGHTS[k];
+    }
+    return out;
+  }
 
   // ------------------------------------------------------------- pomocné funkce
   function clone(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
@@ -899,11 +922,11 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     if (S.clinicSubstitute == null) S.clinicSubstitute = false;
     if (!Array.isArray(S.positions) || !S.positions.length) {
       S.positions = [
-        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, usual: null },
-        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, usual: null },
-        { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, usual: null },
-        { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, usual: null },
-        { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, usual: JUNIOR },
+        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, noConsecutive: true, usual: null },
+        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, noConsecutive: false, usual: null },
+        { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, noConsecutive: false, usual: null },
+        { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, noConsecutive: false, usual: null },
+        { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, noConsecutive: false, usual: JUNIOR },
       ];
     }
     if (!Array.isArray(S.employees)) S.employees = [];
@@ -932,10 +955,18 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       if (pos('JIP3')) pos('JIP3').usual = JUNIOR;
       S.version = 2;
     }
+    // Verze 3 (29. 11. 2026): Konz 1 nesmí mít stejný lékař dva dny po sobě.
+    if (!(S.version >= 3)) {
+      const k1 = S.positions.find(p => p.id === 'K1');
+      if (k1 && k1.noConsecutive == null) k1.noConsecutive = true;
+      S.version = 3;
+    }
     for (const p of S.positions) {
       if (p.usual === undefined) p.usual = null;
       p.noService = !!p.noService;
+      p.noConsecutive = !!p.noConsecutive;
     }
+    S.serviceWeights = serviceWeights(S);
     if (!Array.isArray(S.clinics)) S.clinics = [];
     S.clinics.forEach((a, i) => { if (!a.id) a.id = 'a' + Date.now().toString(36) + i; if (!a.half) a.half = 'AM'; if (!a.dow) a.dow = 1; });
     if (!Array.isArray(S.absenceLabels)) S.absenceLabels = [];
@@ -1220,10 +1251,27 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 
   function hasServiceOn(ctx, empId, day) { return servicePeople(ctx, day).indexOf(empId) >= 0; }
 
+  /**
+   * Má lékař pozici posId v daný den (dopoledne nebo odpoledne)? Jen pracovní dny
+   * měsíce. A = přiřazení měsíce (výchozí M.assign; návrh předává rozpracované).
+   */
+  function hasPosOn(ctx, empId, day, posId, A) {
+    const c = ctx.cal[day - 1];
+    if (!c || !c.working) return false;
+    const dA = (A || ctx.M.assign || {})[day];
+    const v = dA && dA[posId];
+    return !!v && (v.AM === empId || v.PM === empId);
+  }
+
   /** Pravidla vázaná na konkrétní místo (doplňuje dailyBlockers). Prázdné pole = smí. */
-  function slotBlockers(ctx, e, c, s) {
+  function slotBlockers(ctx, e, c, s, A) {
     const r = [];
     if (s.kind === 'POS' && s.pos.noService && hasServiceOn(ctx, e.id, c.day)) r.push('má ten den službu');
+    if (s.kind === 'POS' && s.pos.noConsecutive) {
+      // dva dny po sobě = kalendářní dny (pátek a pondělí nevadí)
+      if (hasPosOn(ctx, e.id, c.day - 1, s.pos.id, A)) r.push(s.pos.label + ' i předchozí den');
+      if (hasPosOn(ctx, e.id, c.day + 1, s.pos.id, A)) r.push(s.pos.label + ' i následující den');
+    }
     if (e.id === jipJunior(ctx) && !juniorMayTake(ctx.S, s)) r.push('JIP mladší měsíce – smí jen na ' + juniorLabel(ctx.S));
     return r;
   }
@@ -1265,13 +1313,83 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     return ans;
   }
 
+  // ------------------------------------------------------- rozpis ambulancí
+  /**
+   * Obsadí nezamčené ambulance jednoho dne z pevného týdenního rozpisu (Nastavení →
+   * Ambulance): obvyklého lékaře, může-li (přítomen, ne po službě, v tom půldni nemá
+   * jiné zamčené místo). Když nemůže a je povolen zástup, dostane ambulanci jiný lékař
+   * s kompetencí (nejméně ambulancí v měsíci). Jinak zůstane „neobsazeno“.
+   * busy[půlden] = obsazení lékaři (doplní se o lékaře ambulancí), count = ambulance v měsíci.
+   */
+  function fillDayClinics(ctx, c, dA, slots, busy, count, seed) {
+    const S = ctx.S, W = WEIGHTS;
+    const todo = slots.filter(s => s.kind === 'CLINIC' && !(dA[s.key] && dA[s.key].lock));
+    const free = (e, s) => !!e && isActive(e) && canDo(e, s) && !busy[s.half].has(e.id) &&
+      !dailyBlockers(ctx, e, c, s.half).length && !slotBlockers(ctx, e, c, s).length;
+    const put = (s, id) => {
+      dA[s.key] = { AM: null, PM: null, lock: false };
+      dA[s.key][s.half] = id;
+      if (id) busy[s.half].add(id);
+    };
+    const rest = [];
+    for (const s of todo) {
+      const e = ctx.byId[s.clinic.usual];
+      if (free(e, s)) put(s, e.id); else rest.push(s);
+    }
+    // zástup až po všech obvyklých lékařích, aby nikomu nevzal jeho vlastní ambulanci
+    for (const s of rest) {
+      let best = null, bestCost = Infinity;
+      if (S.clinicSubstitute) {
+        for (const e of S.employees) {
+          if (!free(e, s)) continue;
+          let cost = W.clinicCount * (count[e.id] || 0);
+          // lékař bez kompetencí JIP/Konz je jinde méně potřeba
+          if (hasComp(e, 'JIP_ST') || hasComp(e, 'JIP_ML') || hasComp(e, 'KONZ')) cost += 1;
+          if (seed) cost += hashUnit(seed + '|' + c.day + '|' + e.id + '|' + s.key) * W.variantNoise;
+          if (cost < bestCost) { best = e; bestCost = cost; }
+        }
+      }
+      put(s, best ? best.id : null);
+    }
+  }
+
+  /**
+   * Rozepíše ambulance na celý měsíc z Nastavení (viz fillDayClinics). Ostatní buňky
+   * (Konz, JIP, oddělení) nemění; zamčené a zavřené ambulance zůstanou. Zamčené pozice
+   * se respektují (lékař na zamčené pozici ambulanci v tom půldni nedostane).
+   * Vrací nové přiřazení měsíce (M.assign).
+   */
+  function proposeClinics(ctx, opts) {
+    const seed = (opts && opts.seed) || 0;
+    const out = clone(ctx.M.assign || {});
+    const count = {};
+    for (const c of ctx.cal) {
+      if (!c.working) continue;
+      const slots = daySlots(ctx, c);
+      if (!slots.some(s => s.kind === 'CLINIC')) continue;
+      const dA = out[c.day] = out[c.day] || {};
+      const busy = { AM: new Set(), PM: new Set() };
+      for (const s of slots) {
+        const v = dA[s.key];
+        if (v && v.lock && v[s.half]) busy[s.half].add(v[s.half]);
+      }
+      fillDayClinics(ctx, c, dA, slots, busy, count, seed);
+      for (const s of slots) {
+        const id = s.kind === 'CLINIC' && dA[s.key] && dA[s.key][s.half];
+        if (id) count[id] = (count[id] || 0) + 1;
+      }
+    }
+    return out;
+  }
+
   // ------------------------------------------------- návrh denního provozu
   /**
    * Navrhne obsazení Konz/JIP/ambulancí/oddělení pro všechny pracovní dny.
    * Ručně zamčené buňky (lock) zůstanou beze změny. opts.seed > 0 = jiná varianta.
-   * Každý půlden se řeší jako optimální přiřazení (maďarská metoda); cena zohledňuje
-   * kompetence, dostupnost, preference, kontinuitu (stejný lékař celý den / další den
-   * na JIP) a rovnoměrné rozložení během měsíce. Váhy: WEIGHTS.
+   * Nejdřív se každý den obsadí ambulance z Nastavení (fillDayClinics), pak se
+   * zbylí lékaři rozdělí na pozice: každý půlden jako optimální přiřazení (maďarská
+   * metoda); cena zohledňuje kompetence, dostupnost, preference, kontinuitu (stejný
+   * lékař celý den / další den na JIP) a rovnoměrné rozložení během měsíce. Váhy: WEIGHTS.
    */
   function proposeDaily(ctx, opts) {
     opts = opts || {};
@@ -1317,58 +1435,57 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
           }
         }
       }
-      const lockedBusy = { AM: new Set(), PM: new Set() };
+      // obsazení lékaři: zamčené buňky a (nejdřív) ambulance z Nastavení
+      const fixedBusy = { AM: new Set(), PM: new Set() };
       for (const s of slots) {
         const v = dA[s.key];
-        if (v && v.lock && v[s.half]) lockedBusy[s.half].add(v[s.half]);
+        if (v && v.lock && v[s.half]) fixedBusy[s.half].add(v[s.half]);
+      }
+      fillDayClinics(ctx, c, dA, slots, fixedBusy, cnt.CLINIC, seed);
+      const clinicHalf = { AM: new Set(), PM: new Set() };
+      for (const s of slots) {
+        const id = s.kind === 'CLINIC' && dA[s.key] && dA[s.key][s.half];
+        if (id) clinicHalf[s.half].add(id);
       }
       const lockedOdd = new Set(dA.ODD && dA.ODD.lock ? dA.ODD.ids || [] : []);
-      const clinicUsual = { AM: new Set(), PM: new Set() };
-      for (const s of slots) if (s.kind === 'CLINIC' && s.clinic.usual && !isClosed(dA, s)) clinicUsual[s.half].add(s.clinic.usual);
 
       const slotCost = (s, e, h, other, pass) => {
         if (!canDo(e, s)) return BIG;
-        if (slotBlockers(ctx, e, c, s).length) return BIG; // Konz 1 v den služby, JIP mladší měsíce jinde
+        // Konz 1 v den služby nebo dva dny po sobě, JIP mladší měsíce jinde
+        if (slotBlockers(ctx, e, c, s, out).length) return BIG;
         if (s.group === 'JIP' && lockedOdd.has(e.id)) return BIG;
         let cost = W.base;
         const pref = e.pref || '';
         const usual = usualOf(ctx, s);
-        if (s.kind === 'CLINIC') {
-          // bez obvyklého lékaře zůstane ambulance neobsazená (není-li povolen zástup)
-          if (usual === e.id) cost += W.clinicUsual;
-          else if (!S.clinicSubstitute) return BIG;
-          cost += W.clinicCount * (cnt.CLINIC[e.id] || 0);
+        if (usual === e.id) cost += e.id === J ? W.juniorUsual : W.posUsual;
+        if (s.group === 'JIP') {
+          if (pref === 'JIP') cost += W.prefMatch; else if (pref) cost += W.prefOther;
+          if (s.pos.usual === JUNIOR && usual !== e.id && hasComp(e, 'JIP_ML') && !hasComp(e, 'JIP_ST')) cost += W.juniorComp;
+          if (prevJip.has(e.id)) cost += W.jipContinuity;
+          if (prevSlot.has(e.id + '|' + s.key)) cost += W.jipSameSlot;
+          if (pref !== 'JIP') cost += W.jipCount * (cnt.JIP[e.id] || 0); // stálé lékaře JIP nevyrovnáváme
         } else {
-          if (usual === e.id) cost += e.id === J ? W.juniorUsual : W.posUsual;
-          if (s.group === 'JIP') {
-            if (pref === 'JIP') cost += W.prefMatch; else if (pref) cost += W.prefOther;
-            if (s.pos.usual === JUNIOR && usual !== e.id && hasComp(e, 'JIP_ML') && !hasComp(e, 'JIP_ST')) cost += W.juniorComp;
-            if (prevJip.has(e.id)) cost += W.jipContinuity;
-            if (prevSlot.has(e.id + '|' + s.key)) cost += W.jipSameSlot;
-            if (pref !== 'JIP') cost += W.jipCount * (cnt.JIP[e.id] || 0); // stálé lékaře JIP nevyrovnáváme
-          } else {
-            if (pref === 'KONZ') cost += W.prefMatch; else if (pref) cost += W.prefOther;
-            if (prevSlot.has(e.id + '|' + s.key)) cost += W.konzSameSlot;
-            cost += W.konzCount * (cnt.KONZ[e.id] || 0);
-          }
+          if (pref === 'KONZ') cost += W.prefMatch; else if (pref) cost += W.prefOther;
+          if (prevSlot.has(e.id + '|' + s.key)) cost += W.konzSameSlot;
+          cost += W.konzCount * (cnt.KONZ[e.id] || 0);
         }
+        const oh = h === 'AM' ? 'PM' : 'AM';
         if (other) {
           const os = other.byPerson[e.id];
           if (os === s.key) cost += W.sameAllDay;
-          else if (os && s.kind === 'POS') cost += W.splitDay;
-        } else if (pass === 0 && s.kind === 'POS') {
-          if (clinicUsual[h === 'AM' ? 'PM' : 'AM'].has(e.id)) cost += W.clinicOtherHalf;
-        }
+          else if (os || clinicHalf[oh].has(e.id)) cost += W.splitDay;
+        } else if (pass === 0 && clinicHalf[oh].has(e.id)) cost += W.clinicOtherHalf;
         // šum varianty: stejný pro oba půldny, aby se místo zbytečně nedělilo
         if (noise) cost += hashUnit(seed + '|' + c.day + '|' + e.id + '|' + s.key) * noise;
         return cost;
       };
 
+      // ambulance jsou už obsazené – přiřazení řeší jen pozice (Konz, JIP)
       const solveHalf = (h, other, pass) => {
-        const rows = slots.filter(s => s.half === h && !(dA[s.key] && dA[s.key].lock));
+        const rows = slots.filter(s => s.half === h && s.kind === 'POS' && !(dA[s.key] && dA[s.key].lock));
         const res = { bySlot: {}, byPerson: {} };
         if (!rows.length) return res;
-        const people = emps.filter(e => !lockedBusy[h].has(e.id) && dailyBlockers(ctx, e, c, h).length === 0);
+        const people = emps.filter(e => !fixedBusy[h].has(e.id) && dailyBlockers(ctx, e, c, h).length === 0);
         const nP = people.length, nR = rows.length;
         const cost = rows.map((s, i) => {
           const row = new Array(nP + nR);
@@ -1392,7 +1509,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       }
       for (const s of slots) {
         const v = dA[s.key];
-        if (v.lock) continue;
+        if (s.kind !== 'POS' || v.lock) continue;
         v[s.half] = res[s.half].bySlot[s.key] || null;
       }
       // nepovinné místo obsazené jen na půl dne doplnit stejným lékařem, je-li volný
@@ -1403,8 +1520,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         const e = ctx.byId[id];
         const busyThere = slots.some(s => s.half === h && dA[s.key] && dA[s.key][h] === id);
         const slot = slots.find(s => s.key === p.id && s.half === h);
-        if (!busyThere && !lockedBusy[h].has(id) && dailyBlockers(ctx, e, c, h).length === 0 &&
-          slotBlockers(ctx, e, c, slot).length === 0) v[h] = id;
+        if (!busyThere && !fixedBusy[h].has(id) && dailyBlockers(ctx, e, c, h).length === 0 &&
+          slotBlockers(ctx, e, c, slot, out).length === 0) v[h] = id;
       }
 
       // oddělení: zbývající lékaři s kompetencí, kteří ten den nejsou na JIP (ani JIP mladší měsíce)
@@ -1499,6 +1616,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   function fillServices(ctx, opts) {
     opts = opts || {};
     const S = ctx.S;
+    const SW = Object.assign(serviceWeights(S), opts.weights || {}); // váhy z Nastavení
     const rnd = mulberry32((opts.seed || 1) * 104729 + 3);
     const sv = clone(ctx.M.services || {});
     const count = {}, wk = {};
@@ -1524,7 +1642,6 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       const x = todo.splice(bi, 1)[0];
       if (!bc.length) continue;
       const near = (e, d) => [d - 2, d + 2].some(dd => sv[dd] && (sv[dd].ST === e.id || sv[dd].ML === e.id));
-      const SW = SERVICE_WEIGHTS;
       const score = e => SW.perService * total(e.id) + (x.c.working ? 0 : SW.perWeekend * (wk[e.id] || 0)) +
         (near(e, x.c.day) ? SW.nearby : 0) + rnd() * SW.random;
       bc.sort((a, b) => score(a) - score(b));
@@ -1869,8 +1986,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
 
   return {
     MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
-    BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS,
-    isClosed, jipJunior, juniorPositions, juniorLabel, usualOf, hasServiceOn, slotBlockers,
+    BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS, SERVICE_WEIGHT_INFO, serviceWeights,
+    isClosed, jipJunior, juniorPositions, juniorLabel, usualOf, hasServiceOn, hasPosOn, slotBlockers, proposeClinics,
     clone, norm, normName, slug, mulberry32,
     daysInMonth, nextMonth, prevMonth, monthKey, monthTitle, easterSunday, czechHolidays, buildCalendar,
     fullName, hasComp, clinicComp, worksOn, isActive, buildMatcher, makeAbbr, newEmployee,
@@ -2570,6 +2687,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
     clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3.8c0-.4.4-.8.8-.8h4.4c.4 0 .8.4.8.8v.7M9 11h6M9 15h4"/>',
     wand: '<path d="M4 20L15.5 8.5M13.5 6.5l2-2 4 4-2 2M8 3v3M6.5 4.5h3M19 14v3M17.5 15.5h3"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/>',
+    unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.7-1.5M12 14.5v2.5"/>',
     cloud: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/>',
     cloudOk: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M9.3 14.2l2 2 3.6-3.7"/>',
     cloudUp: '<path d="M7.5 19h9.8a4.2 4.2 0 0 0 .6-8.4A6 6 0 0 0 6.3 9.3 4.9 4.9 0 0 0 7.5 19z"/><path d="M12 16.6v-5M9.8 13.6l2.2-2.2 2.2 2.2"/>',
@@ -3320,6 +3439,9 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
             toast(r.filled.length ? 'Doplněno ' + r.filled.length + ' služeb – zkontrolujte je.' : 'Není co doplnit (nebo nikdo nemůže).', r.filled.length ? 'ok' : 'warn');
           }, '', 'Návrh pro prázdné dny: lékař s kompetencí, přítomný, bez služby den předem a den poté, rovnoměrně', 'wand'),
           btn('Vymazat všechny služby', () => { if (confirm('Vymazat všechny služby v tomto měsíci?')) { M.services = {}; save(); render(); } }, 'ghost danger', null, 'trash')),
+        h('p', { class: 'muted small' }, 'Váhy výběru (rovnoměrnost, víkendy, služby ob den, náhoda): ',
+          h('a', { href: '#', onclick: e => { e.preventDefault(); setTab('settings'); setTimeout(() => { const x = document.querySelector('[data-weight]'); if (x) x.scrollIntoView({ block: 'center' }); }, 0); } }, 'Nastavení → Doplňování služeb'),
+          ' (nyní ' + C.SERVICE_WEIGHT_INFO.map(w => S.serviceWeights[w.key]).join(' / ') + ').'),
         h('p', { class: 'muted small' }, 'Sloupec „Volno“ označuje dny bez denního provozu (víkendy a svátky se nastaví samy; zaškrtnutím přidáte např. ředitelské volno).'))));
 
     const thead = h('thead', null, h('tr', null, ['Datum', 'Den', 'Volno', 'Služba starší', 'Služba mladší', 'Kontrola'].map(t => h('th', null, t))));
@@ -3370,12 +3492,19 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     const jp = C.juniorPositions(S);
     const juniorOpts = S.employees.filter(e => (C.isActive(e) && C.hasComp(e, 'JIP_ML')) || e.id === M.jipJunior)
       .map(e => ({ value: e.id, label: e.surname + ' (' + e.abbr + ')' }));
+    const cl = clinicLockState(c);
     out.append(h('div', { class: 'toolbar no-print' },
       h('label', { class: 'junior', title: 'Lékař s kompetencí JIP mladší, který je tento měsíc pevně na ' + C.juniorLabel(S) + '. Návrh ho tam dá, kdykoli může, a jinam ho nedá.' },
         'JIP mladší měsíce' + (jp.length ? ' (' + C.juniorLabel(S) + ')' : '') + ':',
         selectEl(juniorOpts, M.jipJunior || '', v => { M.jipJunior = v || null; save(); render(); }, '— nevybráno —')),
       h('span', { class: 'sep' }),
-      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech. Ručně nastavené buňky (modrý roh) zůstanou.', 'sparkles'),
+      // ambulance se rozepisují z Nastavení jako první (návrh denního provozu je pak obchází)
+      btn('Rozepsat ambulance', proposeClinicsNow, 'soft', 'Obsadí ambulance celého měsíce podle Nastavení → Ambulance (obvyklý lékař, když může). Konz, JIP a oddělení nemění. Zamčené a zavřené ambulance zůstanou.', 'wand'),
+      cl.total && cl.locked === cl.total
+        ? btn('Odemknout ambulance', () => lockClinics(false), 'ghost', 'Ambulance zase může měnit „Rozepsat ambulance“ i návrh denního provozu (zavřené zůstanou zavřené).', 'unlock')
+        : btn('Uzamknout ambulance', () => lockClinics(true), 'ghost', 'Zamkne všechny ambulance měsíce tak, jak jsou (dosud nerozepsané nejdřív doplní z Nastavení). Nový návrh je pak nezmění.', 'lock'),
+      h('span', { class: 'sep' }),
+      btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Nejdřív obsadí ambulance z Nastavení, pak Konz, JIP a oddělení ve všech pracovních dnech. Ručně nastavené a zamčené buňky (modrý roh) zůstanou.', 'sparkles'),
       btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly', 'shuffle'),
       btn('Vymazat neuzamčené', () => { clearAssign(false); }, 'ghost', 'Smaže automaticky navržené buňky, ručně nastavené ponechá', 'eraser'),
       btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'ghost danger', 'Smaže celý denní provoz včetně ručních úprav', 'trash')));
@@ -3465,6 +3594,73 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     render();
     const errs = C.checkMonth(ctx()).filter(p => p.sev === 'error' && !(p.key || '').startsWith('S:')).length;
     toast(seed ? 'Varianta ' + seed + ' hotová' : 'Návrh hotový', errs ? 'warn' : 'ok');
+  }
+
+  /** Ambulance měsíce (pracovní dny, bez zavřených): kolik jich je a kolik je zamčených. */
+  function clinicLockState(c) {
+    const A = state.M.assign || {};
+    let total = 0, locked = 0;
+    for (const cd of c.cal) {
+      if (!cd.working) continue;
+      for (const s of C.daySlots(c, cd)) {
+        if (s.kind !== 'CLINIC' || C.isClosed(A[cd.day], s)) continue;
+        total++;
+        if (A[cd.day] && A[cd.day][s.key] && A[cd.day][s.key].lock) locked++;
+      }
+    }
+    return { total, locked };
+  }
+
+  /** „Rozepsat ambulance“: obsadí ambulance měsíce z Nastavení (ostatní buňky nemění). */
+  function proposeClinicsNow() {
+    const c = ctx();
+    if (!c.cal.some(cd => cd.working && C.daySlots(c, cd).some(s => s.kind === 'CLINIC'))) {
+      toast('V Nastavení → Ambulance nejsou žádné ambulance.', 'warn');
+      return;
+    }
+    if (!state.M.sheet && !confirm('Nejsou načtené nepřítomnosti – rozpis ambulancí nebude vědět o dovolených. Pokračovat?')) return;
+    state.M.assign = C.proposeClinics(c, { seed: state.M.seed || 0 });
+    save();
+    render();
+    const after = ctx();
+    let filled = 0, vacant = 0;
+    for (const cd of after.cal) {
+      if (!cd.working) continue;
+      const dA = state.M.assign[cd.day] || {};
+      for (const s of C.daySlots(after, cd)) {
+        if (s.kind !== 'CLINIC' || C.isClosed(dA, s)) continue;
+        if (dA[s.key] && dA[s.key][s.half]) filled++; else vacant++;
+      }
+    }
+    // pozice navržené dřív mohou kolidovat s novými ambulancemi → upozornit
+    const clash = C.checkMonth(after).some(p => p.sev === 'error' && /v době ambulance/.test(p.msg));
+    toast('Ambulance rozepsány z Nastavení: obsazeno ' + filled + (vacant ? ', neobsazeno ' + vacant : '') + '.' +
+      (clash ? ' Některé pozice teď kolidují s ambulancí – klikněte na „Navrhnout denní provoz“.' : ''), clash || vacant ? 'warn' : 'ok', clash ? 8000 : 4500);
+  }
+
+  /** Zamknout / odemknout všechny ambulance měsíce. Zavřené ambulance zůstanou zavřené. */
+  function lockClinics(lock) {
+    const c = ctx(), M = state.M;
+    // ambulance, které ještě nejsou rozepsané, se před zamčením doplní z Nastavení
+    const filled = lock ? C.proposeClinics(c, { seed: M.seed || 0 }) : null;
+    let n = 0;
+    for (const cd of c.cal) {
+      if (!cd.working) continue;
+      for (const s of C.daySlots(c, cd)) {
+        if (s.kind !== 'CLINIC') continue;
+        const v = M.assign[cd.day] && M.assign[cd.day][s.key];
+        if (lock) {
+          if (v && v.lock) continue;
+          const nv = v || (filled[cd.day] && filled[cd.day][s.key]) || { AM: null, PM: null };
+          dayAssign(cd.day)[s.key] = Object.assign({}, nv, { lock: true });
+          n++;
+        } else if (v && v.lock && !v.closed) { v.lock = false; n++; }
+      }
+    }
+    save();
+    render();
+    toast(lock ? 'Zamčeno ' + n + ' ' + plural(n, 'ambulance', 'ambulance', 'ambulancí') + ' – nový návrh je nezmění.'
+      : 'Odemčeno ' + n + ' ' + plural(n, 'ambulance', 'ambulance', 'ambulancí') + '.', 'ok');
   }
 
   function clearAssign(all) {
@@ -3674,16 +3870,19 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         h('div', { class: 'scroll' }, h('table', { class: 'grid pos-grid' }, h('thead', null, h('tr', null,
           h('th', null, 'Název sloupce'), h('th', null, 'Požadovaná kompetence'), h('th', null, 'Povinná'),
           h('th', { title: 'Lékař, kterého návrh na tuto pozici dává přednostně' }, 'Přednostně'),
-          h('th', { title: 'Pozici nesmí dostat lékař, který má ten den službu (starší nebo mladší)' }, 'Ne v den služby'))),
+          h('th', { title: 'Pozici nesmí dostat lékař, který má ten den službu (starší nebo mladší)' }, 'Ne v den služby'),
+          h('th', { title: 'Stejný lékař nesmí mít pozici dva kalendářní dny po sobě (pátek a pondělí nevadí)' }, 'Ne 2 dny po sobě'))),
           h('tbody', null, S.positions.map(p => h('tr', null,
             h('td', null, bindText(p, 'label')),
             h('td', null, selectEl(C.REQ_OPTIONS.map(o => ({ value: o.code, label: o.label })), p.req, v => { p.req = v; save(); })),
             h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'mandatory')),
             h('td', null, selectEl(usualPosOpts, p.usual || '', v => { p.usual = v || null; save(); }, '—')),
-            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'noService'))))))),
+            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'noService')),
+            h('td', { style: { textAlign: 'center' } }, bindCheck(p, 'noConsecutive'))))))),
         h('p', { class: 'muted small' }, 'Pravidlo JIP: každý půlden aspoň ' + S.jipMin + ' lékaři, z toho aspoň jeden s kompetencí JIP starší. ' +
           'Nepovinná pozice se obsadí, kdykoli je volný lékař s kompetencí; zůstane-li prázdná, není to chyba. ' +
-          'Přednostně: lékař, kterého návrh na pozici dá, kdykoli může. „★ JIP mladší měsíce“ = lékař vybraný pro daný měsíc v záložce Rozpis; ten smí jen na tuto pozici.'))));
+          'Přednostně: lékař, kterého návrh na pozici dá, kdykoli může. „★ JIP mladší měsíce“ = lékař vybraný pro daný měsíc v záložce Rozpis; ten smí jen na tuto pozici. ' +
+          '„Ne 2 dny po sobě“: stejný lékař pozici nedostane dva kalendářní dny za sebou (pátek a pondělí nevadí).'))));
 
     // zaměstnanci
     const clinicNames = [];
@@ -3734,14 +3933,36 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
       h('td', null, btn('✕', () => { S.clinics.splice(S.clinics.indexOf(a), 1); save(); render(); }, 'small icon-only danger', 'Odstranit'))));
     out.append(card('Ambulance (pevný týdenní rozpis)',
       h('p', { class: 'muted' }, 'Každý řádek = jedna ambulance v daný den a půlden, obsazená jedním lékařem s kompetencí stejného názvu (sloupce v tabulce zaměstnanců). Potřebuje-li ambulance dva lékaře, přidejte řádek dvakrát. ' +
-        '„Obvykle“ = lékař, kterého návrh na ambulanci dá. Ambulance bez obvyklého lékaře (nebo když obvyklý lékař nemůže) zůstane v rozpisu „neobsazeno“; ručně ji lze obsadit kliknutím na buňku. ' +
-        'Zrušenou ambulanci označíte v rozpisu kliknutím na buňku → „Zavřeno“.'),
+        '„Obvykle“ = lékař, kterého rozpis na ambulanci dá. Z této tabulky se ambulance rozepisují jako první: tlačítkem „Rozepsat ambulance“ v záložce Rozpis, nebo samy na začátku „Navrhnout denní provoz“ – teprve zbylí lékaři se rozdělí na Konz a JIP. ' +
+        'Ambulance bez obvyklého lékaře (nebo když obvyklý lékař nemůže) zůstane v rozpisu „neobsazeno“; ručně ji lze obsadit kliknutím na buňku. ' +
+        'Zrušenou ambulanci označíte v rozpisu kliknutím na buňku → „Zavřeno“. „Uzamknout ambulance“ v záložce Rozpis je zafixuje, takže je nový návrh ani změna Nastavení už nezmění.'),
       h('table', { class: 'grid' }, h('thead', null, h('tr', null, ['Ambulance', 'Den', 'Půlden', 'Obvykle', ''].map(t => h('th', null, t)))), h('tbody', null, clinicRows)),
       h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Přidat ambulanci', () => {
         S.clinics.push({ id: 'a' + Date.now().toString(36), name: 'Nová ambulance', dow: 1, half: 'AM', usual: null }); save(); render();
       }, '', null, 'plus')),
       h('label', { class: 'check', style: { marginTop: '10px' } }, bindCheck(S, 'clinicSubstitute'),
         'Když obvyklý lékař chybí nebo nemůže, navrhnout zástup (jiného lékaře s kompetencí pro ambulanci)')));
+
+    // váhy „Doplnit prázdné služby“ (výchozí hodnoty: SERVICE_WEIGHTS v core.js)
+    const SW = S.serviceWeights;
+    const DEF = C.SERVICE_WEIGHTS;
+    const weightFields = C.SERVICE_WEIGHT_INFO.map(w => h('label', { class: 'field' },
+      h('span', null, w.label),
+      h('input', {
+        type: 'number', min: 0, step: 'any', value: SW[w.key], 'data-weight': w.key,
+        oninput: e => { const v = e.target.value; if (v !== '' && isFinite(Number(v))) { SW[w.key] = Number(v); save(); } },
+        // prázdné nebo neplatné pole = výchozí hodnota
+        onchange: e => { const v = e.target.value; if (v === '' || !isFinite(Number(v))) { SW[w.key] = DEF[w.key]; e.target.value = DEF[w.key]; save(); } },
+      }),
+      h('small', { class: 'muted small' }, w.help + ' (výchozí ' + DEF[w.key] + ')')));
+    out.append(card('Doplňování služeb – váhy',
+      h('p', { class: 'muted' }, 'Tlačítko „Doplnit prázdné služby“ (záložka Služby) vybírá mezi lékaři, kteří službu smějí mít, toho s nejnižším skóre: ' +
+        'rovnoměrnost × počet jeho služeb + rovnoměrnost víkendů × počet jeho víkendových služeb + penalizace služby ob den + náhoda. ' +
+        'Vyšší číslo = silnější vliv. Pevná pravidla (kompetence, nepřítomnost, služba den předem a den poté, Max. služeb) platí vždy.'),
+      h('div', { class: 'form-grid', style: { alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' } }, weightFields),
+      h('div', { class: 'row', style: { marginTop: '10px' } },
+        btn('Výchozí hodnoty', () => { S.serviceWeights = Object.assign({}, DEF); save(); render(); }, 'ghost', 'Vrátit váhy na ' + Object.keys(DEF).map(k => DEF[k]).join(' / '), 'eraser'),
+        h('span', { class: 'muted small' }, 'Příklady: víc náhody → Náhoda 12–15; služby ob den spíš vůbec → Penalizace 30; pokaždé stejný výsledek → Náhoda 0.'))));
 
     // texty nepřítomností
     const labelsTa = h('textarea', { rows: 8, value: S.absenceLabels.map(l => l.from + ' = ' + l.to).join('\n'),
@@ -3834,7 +4055,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         li('Vpravo nahoře vyberte měsíc (šipkami ‹ ›).'),
         li('Krok 1 Nepřítomnosti: přetáhněte tabulku nepřítomností (.xlsx stažený z Google disku) nebo zadejte odkaz na Google tabulku. List pro daný měsíc se najde sám. Kliknutím na buňku lze nepřítomnost upravit (např. jen dopoledne).'),
         li('Krok 2 Služby: vložte služby starší/mladší zkopírované z tabulky služeb (Ctrl+C → Ctrl+V), nebo je vyberte ručně. Konflikty se ukážou hned.'),
-        li('Krok 3 Rozpis: vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“. Návrh obsadí Konz, JIP, ambulance a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše. Zrušenou ambulanci označte v jejím dialogu jako „Zavřeno“.'),
+        li('Krok 3 Rozpis: nejdřív „Rozepsat ambulance“ – ambulance se obsadí podle Nastavení → Ambulance (obvyklý lékař, když může). Zrušené ambulance označte kliknutím na buňku → „Zavřeno“, případně upravte lékaře a pak „Uzamknout ambulance“. Potom vyberte „JIP mladší měsíce“ a klikněte na „Navrhnout denní provoz“: ambulance zůstanou, zbylí lékaři se rozdělí na Konz, JIP a oddělení. Každou buňku pak můžete kliknutím upravit – ruční úpravy (modrý roh) nový návrh nepřepíše.'),
         li('Až je vše zelené, „Export do Excelu“ nebo „Tisk / PDF“ (vpravo nahoře v kroku Rozpis). V dialogu vyberete sloupce a orientaci; tisk i PDF se vejdou na jednu stránku A4.')),
       h('h3', null, 'Pravidla, která aplikace hlídá'),
       h('ul', null,
@@ -3845,7 +4066,8 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
         li('JIP mladší měsíce (vybírá se v záložce Rozpis) je na ' + C.juniorLabel(state.S) + ', kdykoli může, a jinou pozici ani oddělení nedostane.'),
         li('Přednostní lékaři pozic (Nastavení → Pozice), např. Ad na JIP 1 a Ben na JIP 2.'),
         li('Konz 1 a Konz 2 jsou obsazené vždy. ' + (state.S.positions.filter(p => p.noService).map(p => p.label).join(', ') || 'Žádnou pozici') + ' nesmí mít lékař, který má ten den službu.'),
-        li('Ambulance podle týdenního rozpisu (dopoledne/odpoledne). Návrh na ni dá obvyklého lékaře; bez něj zůstane „neobsazeno“ (upozornění, ne chyba). Zrušená ambulance = „zavřeno“.'),
+        li((state.S.positions.filter(p => p.noConsecutive).map(p => p.label).join(', ') || 'Žádnou pozici') + ' nemá stejný lékař dva dny po sobě (kalendářní dny; pátek a pondělí nevadí).'),
+        li('Ambulance podle týdenního rozpisu v Nastavení (dopoledne/odpoledne) se obsazují jako první – mají přednost před Konz a JIP. Dostane je obvyklý lékař; bez něj zůstane „neobsazeno“ (upozornění, ne chyba). Zrušená ambulance = „zavřeno“.'),
         li('V době ambulance nemůže lékař dělat JIP, Konz ani jinou ambulanci; nikdo nemá dvě pozice ve stejném půldni.'),
         li('Na oddělení nesmí být lékař, který má ten den JIP.'),
         li('O víkendech a svátcích se obsazují jen služby.')),
@@ -4057,10 +4279,20 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     // A4 bez okrajů 8 mm: 194 × 281 mm (na výšku); 1 mm = 96/25,4 px
     const MM = 96 / 25.4, A = 194 * MM, B = 281 * MM;
     const table = inner.querySelector('table');
+    // všechny řádky dní stejně vysoké jako nejvyšší (dvě zkratky pod sebou, zalomená poznámka)
+    const rows = Array.from(tbody.children);
+    const sameHeight = () => {
+      for (const tr of rows) tr.style.height = '';
+      let mx = 0;
+      for (const tr of rows) mx = Math.max(mx, tr.getBoundingClientRect().height);
+      // +1 px rezerva: při tisku se písmo může vykreslit o chlup jinak a řádek by se natáhl
+      for (const tr of rows) tr.style.height = Math.ceil(mx + 1) + 'px';
+    };
+    const setWidth = wpx => { inner.style.width = wpx + 'px'; sameHeight(); };
     const fit = (pw, ph) => {
       let s = 1;
       for (let i = 0; i < 5; i++) { // šířka sazby = šířka stránky / zmenšení; zalomení mění výšku → pár kroků
-        inner.style.width = (pw / s) + 'px';
+        setWidth(pw / s);
         const w = Math.max(pw / s, table.scrollWidth), hh = inner.scrollHeight;
         const ns = Math.min(1, pw / w, ph / hh);
         if (Math.abs(ns - s) < 0.002) { s = ns; break; }
@@ -4072,7 +4304,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
     if (orient !== 'portrait' && orient !== 'landscape') orient = fit(B, A) > fit(A, B) * 1.02 ? 'landscape' : 'portrait';
     const pw = orient === 'landscape' ? B : A, ph = orient === 'landscape' ? A : B;
     const scale = fit(pw, ph) * 0.97; // rezerva na rozdíly vykreslení při tisku
-    inner.style.width = (pw / scale) + 'px';
+    setWidth(pw / scale);
     inner.style.zoom = String(scale);
     $('#page-style').textContent = '@page { size: A4 ' + orient + '; margin: 8mm; }';
     return { orient, scale };
@@ -4088,7 +4320,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px)
   // ========================================================= pro testování
   window.RozpisApp = {
     state, render, ctx, buildWorkbook, importServicesText, importServicesFile, propose, setTab, loadFromGoogle,
-    importBackup, openFile, firstRun, sync, saveNow, openExport, buildPrintSheet,
+    importBackup, openFile, firstRun, sync, saveNow, openExport, buildPrintSheet, proposeClinicsNow, lockClinics,
     loadWorkbookBuffer: async (buf, name) => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buf);

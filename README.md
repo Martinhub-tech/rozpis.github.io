@@ -144,12 +144,20 @@ a s tlačítky zálohy. Panel lze zúžit na ikony tlačítkem *Zúžit panel* (
    - V tabulce služeb označte řádky (den, služba starší, služba mladší), zkopírujte je (Ctrl+C),
      vložte do pole (Ctrl+V) a klikněte na **Načíst vložené služby**. Služby jde také vybrat ručně v tabulce.
    - Konflikty se ukážou hned (lékař má dovolenou, službu den předem, chybí mu kompetence…).
-   - **Doplnit prázdné služby** navrhne lékaře pro dny, které nikdo nevzal.
+   - **Doplnit prázdné služby** navrhne lékaře pro dny, které nikdo nevzal. Jak silně hlídá
+     rovnoměrnost, víkendy, služby ob den a kolik je v tom náhody, nastavíte v
+     *Nastavení → Doplňování služeb – váhy* (prázdné pole = výchozí hodnota).
 4. **3 Rozpis**
-   - V liště nad tabulkou vyberte **JIP mladší měsíce** (lékař, který je tento měsíc pevně na JIP 3).
-   - **Navrhnout denní provoz** obsadí Konz, JIP, ambulance a oddělení ve všech pracovních dnech.
-   - Kliknutím na buňku ji upravíte. Ručně upravená buňka má modrý roh a nový návrh ji nezmění.
+   - **Rozepsat ambulance** obsadí ambulance celého měsíce podle *Nastavení → Ambulance*
+     (obvyklý lékař, když může). Ostatní buňky nemění.
    - Ambulance, která se ten den ruší: klik na buňku → **Zavřeno**. V rozpisu bude „zavřeno“.
+     Jiného lékaře vyberete ve stejném dialogu.
+   - **Uzamknout ambulance** zamkne všechny ambulance měsíce. Nový návrh ani pozdější změna
+     Nastavení je pak nezmění. **Odemknout ambulance** zámek zruší (zavřené zůstanou zavřené).
+   - V liště nad tabulkou vyberte **JIP mladší měsíce** (lékař, který je tento měsíc pevně na JIP 3).
+   - **Navrhnout denní provoz** nejdřív obsadí ambulance z Nastavení (nezamčené), pak Konz, JIP
+     a oddělení ve všech pracovních dnech. Lékař s ambulancí v tom půldni jinou pozici nedostane.
+   - Kliknutím na buňku ji upravíte. Ručně upravená buňka má modrý roh a nový návrh ji nezmění.
    - **Jiná varianta** = jiný návrh podle stejných pravidel.
    - Červené buňky porušují pravidlo. Seznam problémů je nad tabulkou (kliknutím přejdete na den).
    - Hotový rozpis: **Export do Excelu** nebo **Tisk / PDF** (vpravo nahoře).
@@ -177,15 +185,23 @@ souborech i ve výchozím nastavení jsou smyšlená – skutečná data jsou je
 - **Ambulance** – týdenní rozpis: název, den, dopoledne/odpoledne a **obvyklý lékař**.
   Výchozí řádky (Sono, EMG, EXPY, Hlavy) jsou **jen ukázka ze zadání** – nastavte skutečné dny.
   Ke každé ambulanci zaškrtněte lékařům kompetenci (sloupce s názvem ambulance v tabulce zaměstnanců).
-  - Návrh dá na ambulanci jen jejího obvyklého lékaře. Bez obvyklého lékaře (nebo když nemůže)
+  - Z této tabulky se ambulance rozepisují **jako první** (tlačítko *Rozepsat ambulance* nebo začátek
+    *Navrhnout denní provoz*). Mají přednost před Konz a JIP.
+  - Na ambulanci jde jen její obvyklý lékař. Bez obvyklého lékaře (nebo když nemůže)
     zůstane ambulance v rozpisu „neobsazeno“. Je to upozornění, ne chyba. Ručně ji lze obsadit kliknutím.
-  - Zaškrtnutím *navrhnout zástup* pod tabulkou bude návrh hledat i jiného lékaře s kompetencí.
+  - Zaškrtnutím *navrhnout zástup* pod tabulkou se hledá i jiný lékař s kompetencí
+    (ten s nejméně ambulancemi v měsíci).
 - **Pozice denního provozu** – názvy sloupců, požadovaná kompetence a další volby:
   - *Povinná*: povinná pozice se obsadí vždy. Nepovinná (JIP 1) se obsadí, kdykoli je volný lékař
     s kompetencí. Když zůstane prázdná, není to chyba.
   - *Přednostně*: lékař, kterého návrh na pozici dá, kdykoli může. Výchozí: JIP 1 Adamová,
     JIP 2 Benešová, JIP 3 „★ JIP mladší měsíce“ (lékař vybraný v záložce Rozpis).
   - *Ne v den služby*: pozici nesmí mít lékař, který má ten den službu. Výchozí: Konz 1.
+  - *Ne 2 dny po sobě*: stejný lékař pozici nedostane dva kalendářní dny za sebou
+    (pátek a pondělí nevadí). Výchozí: Konz 1.
+- **Doplňování služeb – váhy**: čísla, podle kterých *Doplnit prázdné služby* vybírá lékaře
+  (rovnoměrnost služeb, rovnoměrnost víkendů, penalizace služby ob den, náhoda). Tlačítko
+  *Výchozí hodnoty* je vrátí na 10 / 6 / 4 / 3.
 - **Dopoledne / odpoledne v rozpisu** (Obecné): dvě zkratky pod sebou (výchozí), samostatné
   sloupce dop./odp., nebo zápis „Luk/Hol“.
 - **Texty nepřítomností** – jak se texty z tabulky přepíšou do sloupce „Stáže, dovolená“
@@ -245,9 +261,10 @@ Služby lze načíst i ze souboru xlsx (tlačítko „Ze souboru xlsx…“).
 5. **JIP**: každý půlden aspoň 2 lékaři (nastavitelné), z toho aspoň jeden s kompetencí JIP starší.
    Pokud to jde, obsadí se všechny tři pozice JIP.
 6. **JIP mladší měsíce** je na JIP 3, kdykoli může, a jinou pozici ani oddělení nedostane.
-7. Konz 1 a Konz 2 jsou obsazené vždy. **Konz 1 nesmí mít lékař, který má ten den službu.**
-8. Ambulance se obsazují podle týdenního rozpisu obvyklým lékařem. Jinak „neobsazeno“ (upozornění),
-   zrušená ambulance „zavřeno“.
+7. Konz 1 a Konz 2 jsou obsazené vždy. **Konz 1 nesmí mít lékař, který má ten den službu,
+   ani stejný lékař dva dny po sobě** (kalendářní dny, pátek a pondělí nevadí).
+8. Ambulance se obsazují jako první podle týdenního rozpisu obvyklým lékařem. Jinak „neobsazeno“
+   (upozornění), zrušená ambulance „zavřeno“.
 9. **V době ambulance** lékař nemůže dělat JIP, Konz ani jinou ambulanci. Obecně nikdo nemá dvě
    pozice ve stejném půldni.
 10. Na **oddělení** nesmí být lékař, který má ten den JIP.
@@ -259,14 +276,14 @@ v den, kdy podle nastavení nepracuje, JIP mladší měsíce volný, ale ne na J
 
 ### Jak vzniká návrh
 
-Každý půlden se řeší jako optimální přiřazení lékařů na místa (maďarská metoda). Nepovolené
-kombinace jsou vyloučené (kompetence, nepřítomnost, den po službě, kolize). Mezi povolenými
-návrh upřednostňuje:
+Nejdřív se každý den obsadí ambulance z Nastavení (obvyklý lékař, když může; zamčené
+ambulance zůstanou). Zbylí lékaři se pak každý půlden rozdělí na Konz a JIP jako optimální
+přiřazení (maďarská metoda). Nepovolené kombinace jsou vyloučené (kompetence, nepřítomnost,
+den po službě, kolize, Konz 1 dva dny po sobě). Mezi povolenými návrh upřednostňuje:
 
 - JIP mladšího měsíce na JIP 3 a přednostní lékaře pozic (Ad na JIP 1, Ben na JIP 2),
 - stejného lékaře celý den,
 - stálé lékaře JIP a kontinuitu JIP z předchozího dne,
-- obvyklého lékaře ambulance,
 - rovnoměrné rozdělení Konz v měsíci.
 
 Jak tyto přednosti a náhodu výběru upravit v kódu, popisuje [CHEATSHEET.md](CHEATSHEET.md).
@@ -303,7 +320,8 @@ Obě tlačítka (vpravo nahoře v kroku Rozpis) otevřou dialog **Export a tisk 
   - *Přehled* – počty služeb a pozic na lékaře,
   - *Kontrola* – zbývající problémy.
 - **Tisk / uložit PDF** připraví rozpis na **jednu stránku A4** (sám ho zmenší, aby se vešel) a otevře
-  tiskový dialog prohlížeče. Pro PDF zvolte tiskárnu **Uložit jako PDF** (nebo *Microsoft Print to PDF*);
+  tiskový dialog prohlížeče. Všechny řádky dní jsou stejně vysoké (jako nejvyšší řádek, např. dělený
+  den nebo zalomená poznámka). Pro PDF zvolte tiskárnu **Uložit jako PDF** (nebo *Microsoft Print to PDF*);
   okraje a měřítko nechte *výchozí*, **Záhlaví a zápatí** vypněte. Tisk z nabídky prohlížeče (Ctrl+P)
   vytiskne totéž.
 
