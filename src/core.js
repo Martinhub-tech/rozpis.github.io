@@ -38,14 +38,19 @@
     { code: 'ML', label: 'Služba mladší', short: 'Sl. ml.' },
     { code: 'JIP_ST', label: 'JIP starší', short: 'JIP st.' },
     { code: 'JIP_ML', label: 'JIP mladší', short: 'JIP ml.' },
-    { code: 'KONZ', label: 'Konziliář (Konz 1/2)', short: 'Konz' },
+    { code: 'KONZ1', label: 'Konziliář – Konz 1', short: 'Konz 1' },
+    { code: 'KONZ2', label: 'Konziliář – Konz 2', short: 'Konz 2' },
     { code: 'ODD', label: 'Oddělení', short: 'Odd.' },
   ];
   const REQ_OPTIONS = [
     { code: 'JIP_ST', label: 'JIP starší' },
     { code: 'JIP', label: 'JIP starší nebo mladší' },
-    { code: 'KONZ', label: 'Konziliář' },
+    { code: 'KONZ1', label: 'Konz 1' },
+    { code: 'KONZ2', label: 'Konz 2' },
+    { code: 'KONZ', label: 'Konz 1 nebo Konz 2' },
   ];
+  /** Kompetence konziliáře (dřív jediná „KONZ“, od 27. 12. 2026 zvlášť Konz 1 a Konz 2). */
+  const KONZ_COMPS = ['KONZ1', 'KONZ2'];
   const PREF_OPTIONS = [
     { code: '', label: '—' },
     { code: 'JIP', label: 'JIP' },
@@ -83,7 +88,10 @@
     jipSameSlot: -8,      // … a na stejné pozici
     jipCount: 0.5,        // × počet dní na JIP v měsíci (jen lékaři bez preference JIP)
     konzSameSlot: 2,      // stejná Konz jako předchozí pracovní den (střídání)
-    konzCount: 4,         // × počet Konz v měsíci (rovnoměrnost)
+    konzCount: 4,         // × počet Konz (půldnů) v měsíci (rovnoměrnost)
+    konzWeek: 6,          // × počet Konz (půldnů) v tomto týdnu (střídání během týdne)
+    konz1Week: 60,        // Konz 1: × počet dní s Konz 1 v tomto týdnu (ideálně nejvýš 1× týdně)
+    konzPair: 60,         // × kolikrát už tito dva lékaři byli spolu na Konz v tomto týdnu
     sameAllDay: -40,      // stejné místo dopoledne i odpoledne
     splitDay: 15,         // druhý půlden na jiné pozici
     clinicOtherHalf: 15,  // lékař má v druhém půldni ambulanci
@@ -102,6 +110,36 @@
     nearby: 4,       // lékař má službu ob den (o 2 dny dříve nebo později)
     random: 3,       // náhoda 0 až 3 (každé kliknutí na tlačítko dá jiný výsledek)
   };
+  /**
+   * Váhy denního provozu, které lze měnit v aplikaci (Nastavení → Návrh denního provozu,
+   * ukládají se do S.dailyWeights). Ostatní váhy WEIGHTS jsou jen v kódu.
+   */
+  const DAILY_WEIGHT_INFO = [
+    { key: 'konz1Week', label: 'Konz 1 víckrát v týdnu', help: 'za každý další den s Konz 1 v témže týdnu (cíl: Konz 1 nejvýš 1× týdně)' },
+    { key: 'konzPair', label: 'Stejná dvojice na Konz', help: 'za každý den v týdnu, kdy už spolu tito dva lékaři byli na Konz' },
+    { key: 'konzWeek', label: 'Rovnoměrnost Konz v týdnu', help: 'za každý půlden Konz (1 i 2), který už lékař v týdnu má' },
+    { key: 'konzCount', label: 'Rovnoměrnost Konz v měsíci', help: 'za každý půlden Konz, který už lékař v měsíci má' },
+    { key: 'konzSameSlot', label: 'Stejná Konz jako předchozí den', help: 'lékař měl stejnou pozici Konz předchozí pracovní den' },
+    { key: 'variantNoise', label: 'Náhoda u „Jiná varianta“', help: 'náhodně 0 až tato hodnota (první návrh je bez náhody)' },
+  ];
+
+  /** Váhy denního provozu: WEIGHTS + hodnoty z Nastavení (jen klíče DAILY_WEIGHT_INFO). */
+  function dailyWeights(S) {
+    const src = (S && S.dailyWeights) || {};
+    const out = Object.assign({}, WEIGHTS);
+    for (const { key } of DAILY_WEIGHT_INFO) {
+      const v = src[key];
+      if (v !== '' && v != null && isFinite(Number(v))) out[key] = Number(v);
+    }
+    return out;
+  }
+  /** Výchozí hodnoty vah z DAILY_WEIGHT_INFO (pro Nastavení). */
+  function dailyWeightDefaults() {
+    const o = {};
+    for (const { key } of DAILY_WEIGHT_INFO) o[key] = WEIGHTS[key];
+    return o;
+  }
+
   /** Popisky vah služeb pro Nastavení (pořadí = pořadí polí). */
   const SERVICE_WEIGHT_INFO = [
     { key: 'perService', label: 'Rovnoměrnost služeb', help: 'přičte se za každou službu, kterou už lékař v měsíci má' },
@@ -216,6 +254,8 @@
   // ---------------------------------------------------------------- zaměstnanci
   function fullName(e) { return e ? ((e.title ? e.title + ' ' : '') + e.surname) : ''; }
   function hasComp(e, code) { return !!(e && e.comp && e.comp.indexOf(code) >= 0); }
+  /** Smí lékař na některou pozici Konz (Konz 1 nebo Konz 2)? */
+  function hasKonz(e) { return KONZ_COMPS.some(k => hasComp(e, k)); }
   function clinicComp(name) { return 'A:' + String(name || '').trim(); }
   function worksOn(e, c) { return !Array.isArray(e.workdays) || e.workdays.indexOf(c.isoDow) >= 0; }
   function isActive(e) { return e && e.active !== false; }
@@ -285,8 +325,8 @@
     if (S.clinicSubstitute == null) S.clinicSubstitute = false;
     if (!Array.isArray(S.positions) || !S.positions.length) {
       S.positions = [
-        { id: 'K1', label: 'Konz 1', req: 'KONZ', mandatory: true, noService: true, noConsecutive: true, usual: null },
-        { id: 'K2', label: 'Konz 2', req: 'KONZ', mandatory: true, noService: false, noConsecutive: false, usual: null },
+        { id: 'K1', label: 'Konz 1', req: 'KONZ1', mandatory: true, noService: true, noConsecutive: true, usual: null },
+        { id: 'K2', label: 'Konz 2', req: 'KONZ2', mandatory: true, noService: false, noConsecutive: false, usual: null },
         { id: 'JIP1', label: 'JIP 1', req: 'JIP_ST', mandatory: false, noService: false, noConsecutive: false, usual: null },
         { id: 'JIP2', label: 'JIP 2', req: 'JIP_ST', mandatory: true, noService: false, noConsecutive: false, usual: null },
         { id: 'JIP3', label: 'JIP 3', req: 'JIP', mandatory: true, noService: false, noConsecutive: false, usual: JUNIOR },
@@ -324,12 +364,28 @@
       if (k1 && k1.noConsecutive == null) k1.noConsecutive = true;
       S.version = 3;
     }
+    // Verze 4 (27. 12. 2026): kompetence Konz rozdělena na Konz 1 a Konz 2. Kdo měl „Konz“,
+    // dostane obě (rozpis se nezmění); Konz 1 pak stačí odškrtnout u lékařů, kteří na ni nemají chodit.
+    if (!(S.version >= 4)) {
+      for (const e of S.employees) {
+        const i = Array.isArray(e.comp) ? e.comp.indexOf('KONZ') : -1;
+        if (i < 0) continue;
+        e.comp.splice(i, 1);
+        for (const k of KONZ_COMPS) if (e.comp.indexOf(k) < 0) e.comp.push(k);
+      }
+      for (const p of S.positions) {
+        if (p.req === 'KONZ' && p.id === 'K1') p.req = 'KONZ1';
+        else if (p.req === 'KONZ' && p.id === 'K2') p.req = 'KONZ2';
+      }
+      S.version = 4;
+    }
     for (const p of S.positions) {
       if (p.usual === undefined) p.usual = null;
       p.noService = !!p.noService;
       p.noConsecutive = !!p.noConsecutive;
     }
     S.serviceWeights = serviceWeights(S);
+    { const DW = dailyWeights(S); S.dailyWeights = {}; for (const { key } of DAILY_WEIGHT_INFO) S.dailyWeights[key] = DW[key]; }
     if (!Array.isArray(S.clinics)) S.clinics = [];
     S.clinics.forEach((a, i) => { if (!a.id) a.id = 'a' + Date.now().toString(36) + i; if (!a.half) a.half = 'AM'; if (!a.dow) a.dow = 1; });
     if (!Array.isArray(S.absenceLabels)) S.absenceLabels = [];
@@ -582,6 +638,7 @@
     if (slot.kind === 'CLINIC') return hasComp(e, clinicComp(slot.clinic.name));
     const req = slot.pos.req;
     if (req === 'JIP') return hasComp(e, 'JIP_ST') || hasComp(e, 'JIP_ML');
+    if (req === 'KONZ') return hasKonz(e);
     return hasComp(e, req);
   }
 
@@ -685,7 +742,7 @@
    * busy[půlden] = obsazení lékaři (doplní se o lékaře ambulancí), count = ambulance v měsíci.
    */
   function fillDayClinics(ctx, c, dA, slots, busy, count, seed) {
-    const S = ctx.S, W = WEIGHTS;
+    const S = ctx.S, W = dailyWeights(S);
     const todo = slots.filter(s => s.kind === 'CLINIC' && !(dA[s.key] && dA[s.key].lock));
     const free = (e, s) => !!e && isActive(e) && canDo(e, s) && !busy[s.half].has(e.id) &&
       !dailyBlockers(ctx, e, c, s.half).length && !slotBlockers(ctx, e, c, s).length;
@@ -707,7 +764,7 @@
           if (!free(e, s)) continue;
           let cost = W.clinicCount * (count[e.id] || 0);
           // lékař bez kompetencí JIP/Konz je jinde méně potřeba
-          if (hasComp(e, 'JIP_ST') || hasComp(e, 'JIP_ML') || hasComp(e, 'KONZ')) cost += 1;
+          if (hasComp(e, 'JIP_ST') || hasComp(e, 'JIP_ML') || hasKonz(e)) cost += 1;
           if (seed) cost += hashUnit(seed + '|' + c.day + '|' + e.id + '|' + s.key) * W.variantNoise;
           if (cost < bestCost) { best = e; bestCost = cost; }
         }
@@ -752,11 +809,12 @@
    * Nejdřív se každý den obsadí ambulance z Nastavení (fillDayClinics), pak se
    * zbylí lékaři rozdělí na pozice: každý půlden jako optimální přiřazení (maďarská
    * metoda); cena zohledňuje kompetence, dostupnost, preference, kontinuitu (stejný
-   * lékař celý den / další den na JIP) a rovnoměrné rozložení během měsíce. Váhy: WEIGHTS.
+   * lékař celý den / další den na JIP), rovnoměrné rozložení během měsíce a střídání
+   * na Konz během týdne. Váhy: WEIGHTS, část z Nastavení (dailyWeights).
    */
   function proposeDaily(ctx, opts) {
     opts = opts || {};
-    const S = ctx.S, M = ctx.M, W = WEIGHTS;
+    const S = ctx.S, M = ctx.M, W = dailyWeights(S);
     const seed = opts.seed || 0;
     const noise = seed ? W.variantNoise : 0;
     const J = jipJunior(ctx);
@@ -811,8 +869,22 @@
         if (id) clinicHalf[s.half].add(id);
       }
       const lockedOdd = new Set(dA.ODD && dA.ODD.lock ? dA.ODD.ids || [] : []);
+      const wk = konzWeekStats(ctx, c.day, out);
+      const konzKeys = S.positions.filter(p => posGroup(p) === 'KONZ').map(p => p.id);
 
-      const slotCost = (s, e, h, other, pass) => {
+      /** Kdo je (prozatím) na ostatních Konz v půldni h: zamčené buňky, jinak předchozí výpočet prov. */
+      const konzPartners = (s, e, h, prov) => {
+        const r = [];
+        for (const k of konzKeys) {
+          if (k === s.key) continue;
+          const v = dA[k];
+          const id = v && v.lock ? v[h] : (prov && prov.bySlot[k]);
+          if (id && id !== e.id) r.push(id);
+        }
+        return r;
+      };
+
+      const slotCost = (s, e, h, other, pass, prov) => {
         if (!canDo(e, s)) return BIG;
         // Konz 1 v den služby nebo dva dny po sobě, JIP mladší měsíce jinde
         if (slotBlockers(ctx, e, c, s, out).length) return BIG;
@@ -831,6 +903,10 @@
           if (pref === 'KONZ') cost += W.prefMatch; else if (pref) cost += W.prefOther;
           if (prevSlot.has(e.id + '|' + s.key)) cost += W.konzSameSlot;
           cost += W.konzCount * (cnt.KONZ[e.id] || 0);
+          // střídání během týdne: Konz celkem, Konz 1 nejvýš jednou, různé dvojice
+          cost += W.konzWeek * (wk.konz[e.id] || 0);
+          if (s.key === 'K1') cost += W.konz1Week * ((wk.days.K1 && wk.days.K1[e.id]) || 0);
+          for (const q of konzPartners(s, e, h, prov)) cost += W.konzPair * (wk.pairs[pairKey(e.id, q)] || 0);
         }
         const oh = h === 'AM' ? 'PM' : 'AM';
         if (other) {
@@ -844,7 +920,8 @@
       };
 
       // ambulance jsou už obsazené – přiřazení řeší jen pozice (Konz, JIP)
-      const solveHalf = (h, other, pass) => {
+      // prov = předchozí výpočet téhož půldne (odhad, kdo bude na druhé Konz – kvůli dvojicím)
+      const solveHalf = (h, other, pass, prov) => {
         const rows = slots.filter(s => s.half === h && s.kind === 'POS' && !(dA[s.key] && dA[s.key].lock));
         const res = { bySlot: {}, byPerson: {} };
         if (!rows.length) return res;
@@ -852,7 +929,7 @@
         const nP = people.length, nR = rows.length;
         const cost = rows.map((s, i) => {
           const row = new Array(nP + nR);
-          for (let j = 0; j < nP; j++) row[j] = slotCost(s, people[j], h, other, pass);
+          for (let j = 0; j < nP; j++) row[j] = slotCost(s, people[j], h, other, pass, prov);
           for (let j = 0; j < nR; j++) row[nP + j] = j === i ? (s.mandatory ? EMPTY_MANDATORY : W.emptyOptional) : BIG;
           return row;
         });
@@ -865,10 +942,12 @@
         return res;
       };
 
+      // AM a PM se počítají střídavě, každý s ohledem na druhý půlden (celodenní obsazení);
+      // třetí kolo zpřesní odhad dvojic na Konz
       const res = { AM: null, PM: null };
-      for (let pass = 0; pass < 2; pass++) {
-        res.AM = solveHalf('AM', res.PM, pass);
-        res.PM = solveHalf('PM', res.AM, pass);
+      for (let pass = 0; pass < 3; pass++) {
+        res.AM = solveHalf('AM', res.PM, pass, res.AM || res.PM);
+        res.PM = solveHalf('PM', res.AM, pass, res.PM || res.AM);
       }
       for (const s of slots) {
         const v = dA[s.key];
@@ -912,6 +991,41 @@
       jipDay.forEach(id => inc('JIP', id));
       for (const id of dA.ODD.ids || []) inc('ODD', id);
       prevDayA = dA;
+    }
+    return out;
+  }
+
+  function pairKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+
+  /**
+   * Konz v týdnu (po–ne) dne day, mimo den day samotný, podle přiřazení A (rozpracovaný
+   * návrh: hotové dny + zamčené buňky dalších dnů). konz[id] = půldny na Konz,
+   * days[posId][id] = dny na dané pozici Konz, pairs[„a|b“] = dny, kdy byli a, b spolu na Konz
+   * (v tomtéž půldni). Jen dny tohoto měsíce.
+   */
+  function konzWeekStats(ctx, day, A) {
+    const out = { konz: {}, days: {}, pairs: {} };
+    const c0 = ctx.cal[day - 1];
+    const mon = day - c0.isoDow + 1;
+    const kp = ctx.S.positions.filter(p => posGroup(p) === 'KONZ');
+    for (let d = Math.max(1, mon); d <= Math.min(ctx.cal.length, mon + 6); d++) {
+      if (d === day || !ctx.cal[d - 1].working) continue;
+      const dA = A[d];
+      if (!dA) continue;
+      const pairs = new Set();
+      for (const p of kp) {
+        const v = dA[p.id];
+        if (!v) continue;
+        const ids = new Set();
+        for (const h of HALVES) if (v[h]) { ids.add(v[h]); out.konz[v[h]] = (out.konz[v[h]] || 0) + 1; }
+        const pd = out.days[p.id] = out.days[p.id] || {};
+        ids.forEach(id => { pd[id] = (pd[id] || 0) + 1; });
+      }
+      for (const h of HALVES) {
+        const ids = kp.map(p => dA[p.id] && dA[p.id][h]).filter(Boolean);
+        for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (ids[i] !== ids[j]) pairs.add(pairKey(ids[i], ids[j]));
+      }
+      pairs.forEach(k => { out.pairs[k] = (out.pairs[k] || 0) + 1; });
     }
     return out;
   }
@@ -1350,6 +1464,7 @@
   return {
     MONTHS, DOW, ISO_DOW_LABEL, HALVES, HALF_LABEL, HALF_WORD, SERVICE_TYPES, SERVICE_LABEL,
     BASE_COMPS, REQ_OPTIONS, PREF_OPTIONS, JUNIOR, HALF_VIEWS, WEIGHTS, SERVICE_WEIGHTS, SERVICE_WEIGHT_INFO, serviceWeights,
+    KONZ_COMPS, hasKonz, DAILY_WEIGHT_INFO, dailyWeights, dailyWeightDefaults, konzWeekStats,
     isClosed, jipJunior, juniorPositions, juniorLabel, usualOf, hasServiceOn, hasPosOn, slotBlockers, proposeClinics,
     clone, norm, normName, slug, mulberry32,
     daysInMonth, nextMonth, prevMonth, monthKey, monthTitle, easterSunday, czechHolidays, buildCalendar,

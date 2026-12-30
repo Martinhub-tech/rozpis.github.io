@@ -2,6 +2,24 @@
 
 Podstatné změny aplikace Rozpis, nejnovější nahoře.
 
+## Verze 2.6 – 27. 12. 2026 – Konz 1 / Konz 2, střídání na Konz, váhy Konz, čistý tisk
+
+- **Kompetence Konz rozdělena na Konz 1 a Konz 2** (*Nastavení → Zaměstnanci a kompetence*).
+  Na Konz 1 jde jen lékař s kompetencí *Konz 1*, na Konz 2 jen s *Konz 2*; kontrola hlásí chybu
+  i u ručního zápisu. Kdo měl dosud „Konz“, má po aktualizaci **obě** – rozpis se sám nezmění.
+  Starším lékařům, kteří nemají chodit na Konz 1, stačí *Konz 1* odškrtnout.
+  U pozice lze zvolit i „Konz 1 nebo Konz 2“ (*Nastavení → Pozice*).
+- **Střídání na Konz během týdne.** Návrh se snaží, aby lékař měl **Konz 1 nejvýš jednou za týden**
+  a aby se na Konz 1 + Konz 2 neopakovaly **stejné dvojice**; Konz se v týdnu rozdělí mezi víc lékařů.
+  Je to silná přednost, ne pevné pravidlo: když provoz jinak nedovolí, opakování připustí.
+  Počítají se i zamčené buňky dalších dnů týdne.
+- **Váhy návrhu Konz v aplikaci**: *Nastavení → Návrh Konz – váhy* (Konz 1 víckrát v týdnu 60,
+  stejná dvojice 60, rovnoměrnost v týdnu 6 a v měsíci 4, stejná Konz jako předchozí den 2, náhoda
+  u *Jiná varianta* 8). Ukládají se s nastavením (záloha i Google Disk); prázdné pole = výchozí,
+  tlačítko *Výchozí hodnoty*. Odkaz s aktuálními hodnotami je pod tlačítky v záložce Rozpis.
+- **Tisk / PDF: jen čistá tabulka** – pod rozpisem už není vysvětlivka („Dvě zkratky v buňce…“).
+- Nastavení ze starší verze se doplní samo (verze nastavení 4).
+
 ## Verze 2.5 – 29. 11. 2026 – ambulance z Nastavení, Konz 1, váhy služeb, tisk
 
 - **Ambulance se rozepisují jako první, z pevného rozpisu v Nastavení.** Nové tlačítko

@@ -456,7 +456,7 @@ test('nastavení ze zálohy verze 1 dostane nová pravidla', () => {
   const S = C.normalizeSettings(v1);
   eq(S.positions.map(p => [p.id, p.usual, p.noService]),
     [['K1', null, true], ['K2', null, false], ['JIP1', 'adamova', false], ['JIP2', 'benesova', false], ['JIP3', '@jipml', false]]);
-  eq([S.version, S.halfView, S.clinicSubstitute], [3, 'lines', false]);
+  eq([S.version, S.halfView, S.clinicSubstitute], [4, 'lines', false]);
   eq(S.positions.map(p => p.noConsecutive), [true, false, false, false, false]);
   eq(S.serviceWeights, C.SERVICE_WEIGHTS);
 });
@@ -594,6 +594,134 @@ test('váhy služeb z Nastavení: výchozí, oprava neplatných, náhoda 0 = ste
     M.services = r;
     eq(C.checkMonth(C.makeContext(S, M)).filter(p => p.key && p.key.startsWith('S:') && p.sev === 'error'), []);
   }
+});
+
+print('Úpravy 27. 12. 2026');
+test('nastavení verze 3: kompetence „Konz“ → Konz 1 + Konz 2, pozice K1/K2 dostanou vlastní kompetenci', () => {
+  const v3 = C.clone(globalThis.ROZPIS_DEFAULTS);
+  v3.version = 3;
+  v3.positions.forEach(p => { if (p.id === 'K1' || p.id === 'K2') p.req = 'KONZ'; });
+  v3.positions.find(p => p.id === 'JIP1').req = 'KONZ'; // vlastní volba u jiné pozice zůstane („Konz 1 nebo 2“)
+  for (const e of v3.employees) e.comp = e.comp.map(k => k.indexOf('KONZ') === 0 ? 'KONZ' : k).filter((k, i, a) => a.indexOf(k) === i);
+  const S = C.normalizeSettings(v3);
+  eq(S.version, 4);
+  eq(S.positions.map(p => p.req), ['KONZ1', 'KONZ2', 'KONZ', 'JIP_ST', 'JIP']);
+  const bila = S.employees.find(e => e.id === 'bila');
+  eq(bila.comp, ['ST', 'JIP_ST', 'KONZ1', 'KONZ2']);
+  ok(S.employees.every(e => e.comp.indexOf('KONZ') < 0), 'žádná stará „KONZ“');
+  // znovu normalizovat nic nezmění
+  eq(C.normalizeSettings(C.clone(S)), S);
+});
+test('Konz 1 jen s kompetencí Konz 1, Konz 2 jen s Konz 2; pozice „Konz 1 nebo 2“ bere obě', () => {
+  const S = C.defaultSettings();
+  const k1 = { kind: 'POS', pos: S.positions[0] }, k2 = { kind: 'POS', pos: S.positions[1] };
+  const any = { kind: 'POS', pos: Object.assign({}, S.positions[0], { req: 'KONZ' }) };
+  const e = comp => ({ comp });
+  eq([C.canDo(e(['KONZ2']), k1), C.canDo(e(['KONZ2']), k2), C.canDo(e(['KONZ2']), any)], [false, true, true]);
+  eq([C.canDo(e(['KONZ1']), k1), C.canDo(e(['KONZ1']), k2), C.canDo(e(['KONZ1']), any)], [true, false, true]);
+  eq(C.canDo(e(['ST']), any), false);
+  // návrh: starší lékaři (jen Konz 2) nikdy na Konz 1, kontrola bez chyb
+  for (let seed = 0; seed <= 3; seed++) {
+    const M = novemberMonth(S);
+    M.assign = C.proposeDaily(C.makeContext(S, M), { seed });
+    const ctx = C.makeContext(S, M);
+    for (const c of ctx.cal) {
+      if (!c.working) continue;
+      for (const h of C.HALVES) {
+        const id = M.assign[c.day].K1[h];
+        ok(id && C.hasComp(ctx.byId[id], 'KONZ1'), c.day + '. ' + h + ' Konz 1: ' + id);
+      }
+    }
+    eq(verifyRules(ctx, { ignoreClinics: true }), [], 'seed ' + seed);
+    eq(C.checkMonth(ctx).filter(p => p.sev === 'error'), [], 'seed ' + seed);
+  }
+  // ruční zápis lékaře bez Konz 1 na Konz 1 = chyba kontroly
+  const M = novemberMonth(S);
+  M.assign = C.proposeDaily(C.makeContext(S, M), {});
+  M.assign[2].K1 = { AM: 'kolarova', PM: 'kolarova', lock: true };
+  ok(C.checkMonth(C.makeContext(S, M)).some(p => p.day === 2 && p.key === 'K1' && p.msg === 'Konz 1 (dop.): Kol nemá kompetenci'), 'chyba kompetence');
+});
+test('Konz v týdnu: statistika z rozpracovaného přiřazení (jen týž týden, bez dne samotného)', () => {
+  const S = C.defaultSettings();
+  const ctx = C.makeContext(S, novemberMonth(S));
+  // listopad 2026: po 2. – pá 6., po 9. …
+  const A = {
+    2: { K1: { AM: 'urbanova', PM: 'urbanova' }, K2: { AM: 'kolarova', PM: 'bila' } },
+    3: { K1: { AM: 'riha', PM: 'riha' }, K2: { AM: 'kolarova', PM: 'kolarova' } },
+    4: { K1: { AM: 'urbanova', PM: 'urbanova' }, K2: { AM: 'kolarova', PM: 'kolarova' } },
+    9: { K1: { AM: 'urbanova', PM: 'urbanova' }, K2: { AM: 'kolarova', PM: 'kolarova' } },
+  };
+  const w = C.konzWeekStats(ctx, 4, A);
+  eq(w.konz, { urbanova: 2, kolarova: 3, bila: 1, riha: 2 });
+  eq(w.days.K1, { urbanova: 1, riha: 1 });
+  eq(w.pairs, { 'kolarova|urbanova': 1, 'bila|urbanova': 1, 'kolarova|riha': 1 });
+  eq(C.konzWeekStats(ctx, 10, A).days.K1, { urbanova: 1 }, 'další týden');
+});
+// méně lékařů s Konz (6 + Čechová v pátek) – bez střídání se dvojice a Konz 1 v týdnu opakují
+const SK = C.defaultSettings();
+const KEEP = new Set(['urbanova', 'kovarova', 'stastna', 'lukasova', 'kolarova', 'bila', 'cechova']);
+for (const e of SK.employees) if (!KEEP.has(e.id)) e.comp = e.comp.filter(k => C.KONZ_COMPS.indexOf(k) < 0);
+function konzRepeats(S, seed) {
+  const M = novemberMonth(S);
+  M.assign = C.proposeDaily(C.makeContext(S, M), { seed });
+  const ctx = C.makeContext(S, M);
+  let k1 = 0, pairs = 0;
+  for (const c of ctx.cal) {
+    if (!c.working) continue;
+    const w = C.konzWeekStats(ctx, c.day, M.assign);
+    const a = M.assign[c.day];
+    if (a.K1.AM && w.days.K1 && w.days.K1[a.K1.AM]) k1++;
+    const pk = [a.K1.AM, a.K2.AM].sort().join('|');
+    if (w.pairs[pk]) pairs++;
+  }
+  return { k1, pairs, errors: C.checkMonth(ctx).filter(p => p.sev === 'error').length, rules: verifyRules(ctx, { ignoreClinics: true }) };
+}
+test('střídání na Konz v týdnu: Konz 1 nejvýš 1× týdně a jiné dvojice, když to jde', () => {
+  for (let seed = 0; seed <= 3; seed++) {
+    const r = konzRepeats(S0, seed);
+    eq([r.k1, r.pairs, r.errors, r.rules], [0, 0, 0, []], 'výchozí nastavení, seed ' + seed);
+  }
+  const off = C.clone(SK);
+  off.dailyWeights = { konzWeek: 0, konz1Week: 0, konzPair: 0 };
+  C.normalizeSettings(off);
+  let on = { k1: 0, pairs: 0 }, without = { k1: 0, pairs: 0 };
+  for (let seed = 0; seed <= 3; seed++) {
+    const a = konzRepeats(SK, seed), b = konzRepeats(off, seed);
+    eq([a.errors, a.rules, b.errors], [0, [], 0], 'seed ' + seed);
+    on.k1 += a.k1; on.pairs += a.pairs; without.k1 += b.k1; without.pairs += b.pairs;
+  }
+  ok(on.k1 < without.k1 && on.pairs < without.pairs, JSON.stringify({ on, without }));
+});
+test('dvojice na Konz: zamčený lékař na Konz 2 se počítá jako partner', () => {
+  // jen váha dvojic (počty Konz v týdnu a v měsíci vypnuté)
+  const S = C.defaultSettings();
+  const run = (pair, assign) => {
+    const T = C.clone(S);
+    T.dailyWeights = { konzWeek: 0, konzCount: 0, konzSameSlot: 0, konzPair: pair };
+    C.normalizeSettings(T);
+    const M = novemberMonth(T);
+    M.assign = C.clone(assign);
+    return C.proposeDaily(C.makeContext(T, M), {});
+  };
+  const X = 'urbanova'; // út 10. 11. zamčená na Konz 2
+  const lock10 = { 10: { K2: { AM: X, PM: X, lock: true } } };
+  const p0 = run(0, lock10)[10].K1.AM; // koho návrh dá na Konz 1 bez ohledu na dvojice
+  ok(p0 && p0 !== X, p0);
+  // po 9. 11. byli X a p0 spolu na Konz → 10. 11. s váhou dvojic dostane Konz 1 někdo jiný
+  const both = Object.assign({ 9: { K1: { AM: X, PM: X, lock: true }, K2: { AM: p0, PM: p0, lock: true } } }, lock10);
+  eq(run(0, both)[10].K1.AM, p0, 'bez váhy dvojic');
+  const A = run(60, both);
+  ok(A[10].K1.AM !== p0 && A[10].K1.PM !== p0, JSON.stringify(A[10].K1));
+});
+test('váhy návrhu Konz z Nastavení: výchozí, oprava neplatných, uloží se jen nastavitelné', () => {
+  const S = C.defaultSettings();
+  eq(S.dailyWeights, { konz1Week: 60, konzPair: 60, konzWeek: 6, konzCount: 4, konzSameSlot: 2, variantNoise: 8 });
+  S.dailyWeights = { konz1Week: '200', konzPair: '', konzWeek: 'x', konzCount: 0, base: 999 };
+  C.normalizeSettings(S);
+  eq(S.dailyWeights, { konz1Week: 200, konzPair: 60, konzWeek: 6, konzCount: 0, konzSameSlot: 2, variantNoise: 8 });
+  const W = C.dailyWeights(S);
+  eq([W.konz1Week, W.konzCount, W.base, W.posUsual], [200, 0, C.WEIGHTS.base, C.WEIGHTS.posUsual]);
+  eq(C.dailyWeightDefaults(), { konz1Week: 60, konzPair: 60, konzWeek: 6, konzCount: 4, konzSameSlot: 2, variantNoise: 8 });
 });
 
 print('Google (gviz)');

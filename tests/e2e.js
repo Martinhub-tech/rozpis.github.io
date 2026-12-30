@@ -85,6 +85,8 @@
     check(ps && ps.orient === 'landscape' && ps.scale > 0.5 && ps.scale <= 1, 'tisk: široký rozpis na šířku (' + (ps && ps.scale.toFixed(2)) + ')');
     check(document.querySelectorAll('#printSheet th').length === allCols.length - 2, 'tisk: jen vybrané sloupce');
     check(fits(ps.orient), 'tisk: vejde se na A4');
+    check(document.querySelector('#printSheet .ps-inner').lastElementChild.tagName === 'TABLE' && !document.querySelector('#printSheet p'),
+      'tisk: pod tabulkou nic (bez legendy a vysvětlivek)');
     const rowH = () => [...document.querySelectorAll('#printSheet tbody tr')].map(tr => Math.round(tr.getBoundingClientRect().height * 10));
     check(new Set(rowH()).size === 1, 'tisk: všechny řádky stejně vysoké');
     check(/size: A4 landscape/.test(document.querySelector('#page-style').textContent), 'tisk: @page A4 na šířku');
@@ -101,8 +103,10 @@
     trs.forEach(tr => { tr.style.height = ''; });
     const natural = trs.map(tr => Math.round(tr.getBoundingClientRect().height * 10));
     trs.forEach((tr, i) => { tr.style.height = fixedH[i]; });
-    check(new Set(natural).size > 1 && new Set(rowH()).size === 1 && rowH()[0] >= Math.max(...natural),
-      'tisk na výšku: všechny řádky stejně vysoké jako nejvyšší (' + Math.min(...natural) / 10 + '–' + Math.max(...natural) / 10 + ' → ' + rowH()[0] / 10 + ' px)');
+    // stejná výška v CSS; po zmenšení (zoom) se smí lišit o zaokrouhlení na pixely zařízení (≤ 0,2 px)
+    const hs = rowH();
+    check(new Set(natural).size > 1 && new Set(fixedH).size === 1 && Math.max(...hs) - Math.min(...hs) <= 2 && Math.min(...hs) >= Math.max(...natural),
+      'tisk na výšku: všechny řádky stejně vysoké jako nejvyšší (' + Math.min(...natural) / 10 + '–' + Math.max(...natural) / 10 + ' → ' + [...new Set(hs)].map(x => x / 10).join('/') + ' px, zoom ' + ps.scale.toFixed(3) + ')');
     R.state.exp.orient = 'auto';
     R.state.exp.hide = allCols.map(c => c.key);
     check(R.buildPrintSheet() === null, 'tisk: bez sloupců nic');
@@ -194,6 +198,19 @@
     const ncol = posHead.indexOf('Ne 2 dny po sobě');
     const k1box = document.querySelector('.pos-grid tbody tr').children[ncol].querySelector('input');
     check(ncol > 0 && k1box.checked, 'Nastavení: Konz 1 „Ne 2 dny po sobě“ zaškrtnuto');
+    // váhy návrhu Konz
+    const dIn = key => document.querySelector('input[data-dweight="' + key + '"]');
+    const DD = C.dailyWeightDefaults();
+    check(C.DAILY_WEIGHT_INFO.every(w => dIn(w.key) && Number(dIn(w.key).value) === DD[w.key]), 'Nastavení: váhy Konz s výchozími hodnotami');
+    dIn('konz1Week').value = '200'; dIn('konz1Week').dispatchEvent(new Event('input'));
+    check(R.state.S.dailyWeights.konz1Week === 200 && C.dailyWeights(R.state.S).konz1Week === 200, 'Nastavení: změna váhy Konz se uloží');
+    dIn('konzPair').value = ''; dIn('konzPair').dispatchEvent(new Event('input')); dIn('konzPair').dispatchEvent(new Event('change'));
+    check(R.state.S.dailyWeights.konzPair === DD.konzPair && dIn('konzPair').value === String(DD.konzPair), 'Nastavení: prázdná váha Konz = výchozí');
+    const compHead = [...document.querySelectorAll('.emp-grid thead th.comp')].map(th => th.textContent);
+    check(compHead.indexOf('Konz 1') >= 0 && compHead.indexOf('Konz 2') >= 0 && compHead.indexOf('Konz') < 0, 'Nastavení: kompetence Konz 1 a Konz 2 zvlášť');
+    R.setTab('roster');
+    check(document.querySelector('#main').textContent.indexOf('(nyní 200 / 60 / 6 / 4 / 2 / 8)') >= 0, 'Rozpis: odkaz na váhy Konz s aktuálními hodnotami');
+    R.state.S.dailyWeights = Object.assign({}, DD);
     R.setTab('svc');
     check(document.querySelector('#main').textContent.indexOf('(nyní 10 / 6 / 4 / 0)') >= 0, 'Služby: odkaz na váhy s aktuálními hodnotami');
     const saveM = JSON.stringify(R.state.M.services);

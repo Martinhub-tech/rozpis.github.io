@@ -972,7 +972,10 @@
       btn('Navrhnout denní provoz', () => propose(0), 'primary', 'Nejdřív obsadí ambulance z Nastavení, pak Konz, JIP a oddělení ve všech pracovních dnech. Ručně nastavené a zamčené buňky (modrý roh) zůstanou.', 'sparkles'),
       btn('Jiná varianta', () => propose((M.seed || 0) + 1), '', 'Jiný návrh se stejnými pravidly', 'shuffle'),
       btn('Vymazat neuzamčené', () => { clearAssign(false); }, 'ghost', 'Smaže automaticky navržené buňky, ručně nastavené ponechá', 'eraser'),
-      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'ghost danger', 'Smaže celý denní provoz včetně ručních úprav', 'trash')));
+      btn('Vymazat vše', () => { if (confirm('Smazat celý denní provoz včetně ručních úprav?')) clearAssign(true); }, 'ghost danger', 'Smaže celý denní provoz včetně ručních úprav', 'trash')),
+      h('p', { class: 'muted small no-print', style: { margin: '6px 0 0' } }, 'Střídání na Konz (Konz 1 nejvýš 1× týdně, různé dvojice): ',
+        h('a', { href: '#', onclick: e => { e.preventDefault(); setTab('settings'); setTimeout(() => { const x = document.querySelector('[data-dweight]'); if (x) x.scrollIntoView({ block: 'center' }); }, 0); } }, 'Nastavení → Návrh Konz – váhy'),
+        ' (nyní ' + C.DAILY_WEIGHT_INFO.map(w => S.dailyWeights[w.key]).join(' / ') + ').'));
     if (!M.sheet || !nSvc) {
       out.append(h('div', { class: 'banner warn no-print' }, icon('alert'), h('span', null,
         !M.sheet ? 'Nejsou načtené nepřítomnosti – návrh nebude vědět o dovolených. ' : '',
@@ -1408,26 +1411,36 @@
       h('label', { class: 'check', style: { marginTop: '10px' } }, bindCheck(S, 'clinicSubstitute'),
         'Když obvyklý lékař chybí nebo nemůže, navrhnout zástup (jiného lékaře s kompetencí pro ambulanci)')));
 
-    // váhy „Doplnit prázdné služby“ (výchozí hodnoty: SERVICE_WEIGHTS v core.js)
-    const SW = S.serviceWeights;
-    const DEF = C.SERVICE_WEIGHTS;
-    const weightFields = C.SERVICE_WEIGHT_INFO.map(w => h('label', { class: 'field' },
+    // váhy „Doplnit prázdné služby“ (výchozí: SERVICE_WEIGHTS) a návrhu Konz (výchozí: WEIGHTS v core.js)
+    const weightFields = (W, DEF, info, attr) => info.map(w => h('label', { class: 'field' },
       h('span', null, w.label),
       h('input', {
-        type: 'number', min: 0, step: 'any', value: SW[w.key], 'data-weight': w.key,
-        oninput: e => { const v = e.target.value; if (v !== '' && isFinite(Number(v))) { SW[w.key] = Number(v); save(); } },
+        type: 'number', min: 0, step: 'any', value: W[w.key], [attr]: w.key,
+        oninput: e => { const v = e.target.value; if (v !== '' && isFinite(Number(v))) { W[w.key] = Number(v); save(); } },
         // prázdné nebo neplatné pole = výchozí hodnota
-        onchange: e => { const v = e.target.value; if (v === '' || !isFinite(Number(v))) { SW[w.key] = DEF[w.key]; e.target.value = DEF[w.key]; save(); } },
+        onchange: e => { const v = e.target.value; if (v === '' || !isFinite(Number(v))) { W[w.key] = DEF[w.key]; e.target.value = DEF[w.key]; save(); } },
       }),
       h('small', { class: 'muted small' }, w.help + ' (výchozí ' + DEF[w.key] + ')')));
+    const weightGrid = fields => h('div', { class: 'form-grid', style: { alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' } }, fields);
+    const DEF = C.SERVICE_WEIGHTS;
     out.append(card('Doplňování služeb – váhy',
       h('p', { class: 'muted' }, 'Tlačítko „Doplnit prázdné služby“ (záložka Služby) vybírá mezi lékaři, kteří službu smějí mít, toho s nejnižším skóre: ' +
         'rovnoměrnost × počet jeho služeb + rovnoměrnost víkendů × počet jeho víkendových služeb + penalizace služby ob den + náhoda. ' +
         'Vyšší číslo = silnější vliv. Pevná pravidla (kompetence, nepřítomnost, služba den předem a den poté, Max. služeb) platí vždy.'),
-      h('div', { class: 'form-grid', style: { alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' } }, weightFields),
+      weightGrid(weightFields(S.serviceWeights, DEF, C.SERVICE_WEIGHT_INFO, 'data-weight')),
       h('div', { class: 'row', style: { marginTop: '10px' } },
         btn('Výchozí hodnoty', () => { S.serviceWeights = Object.assign({}, DEF); save(); render(); }, 'ghost', 'Vrátit váhy na ' + Object.keys(DEF).map(k => DEF[k]).join(' / '), 'eraser'),
         h('span', { class: 'muted small' }, 'Příklady: víc náhody → Náhoda 12–15; služby ob den spíš vůbec → Penalizace 30; pokaždé stejný výsledek → Náhoda 0.'))));
+    const DDEF = C.dailyWeightDefaults();
+    out.append(card('Návrh Konz – váhy',
+      h('p', { class: 'muted' }, 'Tlačítka „Navrhnout denní provoz“ a „Jiná varianta“ (záložka Rozpis) dávají na Konz 1 a Konz 2 lékaře s nejnižší „cenou“. ' +
+        'Tyto váhy se k ceně přičítají jako penalizace – vyšší číslo = návrh se tomu víc vyhýbá. Týden = pondělí až pátek (jen dny tohoto měsíce). ' +
+        'Pevná pravidla (kompetence Konz 1 / Konz 2, nepřítomnost, den po službě, Konz 1 ne v den služby a ne 2 dny po sobě) platí vždy. ' +
+        'Pro srovnání: přednost podle sloupce „Preferuje“ je 30, stejné místo dopoledne i odpoledne 40.'),
+      weightGrid(weightFields(S.dailyWeights, DDEF, C.DAILY_WEIGHT_INFO, 'data-dweight')),
+      h('div', { class: 'row', style: { marginTop: '10px' } },
+        btn('Výchozí hodnoty', () => { S.dailyWeights = Object.assign({}, DDEF); save(); render(); }, 'ghost', 'Vrátit váhy na ' + Object.keys(DDEF).map(k => DDEF[k]).join(' / '), 'eraser'),
+        h('span', { class: 'muted small' }, 'Příklady: Konz 1 přísněji jen 1× týdně → 200; dvojice ještě pestřejší → 100; stejné rozdělení jako před 27. 12. 2026 → první tři pole 0.'))));
 
     // texty nepřítomností
     const labelsTa = h('textarea', { rows: 8, value: S.absenceLabels.map(l => l.from + ' = ' + l.to).join('\n'),
@@ -1721,23 +1734,19 @@
     const model = C.rosterModel(c, []);
     const cols = C.exportColumns(model, state.exp.hide);
     if (!cols.length) return null;
-    let twoLines = false;
     const tbody = h('tbody', null, model.rows.map(r => h('tr', { class: r.c.working ? '' : 'off' }, cols.map(col => {
       const cell = r.cells[col.key];
       const parts = cell.text.split('\n');
-      if (parts.length > 1) twoLines = true;
       const cls = ['c-' + col.kind];
       if (cell.closed || cell.vacant) cls.push('soft');
       if (parts.length > 1) cls.push('halves');
       return h('td', { class: cls.join(' ') }, parts.length > 1 ? parts.map(x => h('div', null, x)) : cell.text);
     }))));
-    const note = twoLines ? 'Dvě zkratky v buňce: nahoře dopoledne, dole odpoledne.'
-      : S.halfView === 'slash' && cols.some(col => col.kind === 'POS') ? 'Zápis „A/B“ = dopoledne A, odpoledne B.' : '';
     const inner = h('div', { class: 'ps-inner' },
       h('div', { class: 'ps-title' }, 'Služby lékařů ' + S.department),
       h('div', { class: 'ps-month' }, C.monthTitle(M.year, M.month)),
-      h('table', { class: 'ps-table' }, h('thead', null, h('tr', null, cols.map(col => h('th', { class: 'c-' + col.kind }, col.label)))), tbody),
-      note ? h('p', { class: 'ps-note' }, note) : null);
+      // jen čistá tabulka – bez legendy a vysvětlivek pod ní
+      h('table', { class: 'ps-table' }, h('thead', null, h('tr', null, cols.map(col => h('th', { class: 'c-' + col.kind }, col.label)))), tbody));
     const sheet = h('div', { id: 'printSheet', class: 'print-sheet', 'aria-hidden': 'true' }, inner);
     document.body.append(sheet);
 

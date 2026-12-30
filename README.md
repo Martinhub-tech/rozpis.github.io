@@ -174,7 +174,10 @@ souborech i ve výchozím nastavení jsou smyšlená – skutečná data jsou je
 > Skutečné nastavení načtěte ze zálohy nebo z Google Disku.**
 
 - **Zaměstnanci a kompetence** – zaškrtněte, co kdo smí dělat:
-  služba starší / mladší, JIP starší / mladší, Konz, Oddělení a jednotlivé ambulance.
+  služba starší / mladší, JIP starší / mladší, Konz 1, Konz 2, Oddělení a jednotlivé ambulance.
+  - *Konz 1* a *Konz 2* jsou samostatné kompetence: lékař bez *Konz 1* (např. starší lékaři)
+    na Konz 1 nikdy nepůjde, na Konz 2 ano. Kdo měl ve verzi do 29. 11. 2026 kompetenci „Konz“,
+    má po aktualizaci obě – Konz 1 stačí odškrtnout tam, kde nemá být.
   - *Zkratka* se používá v rozpisu (Ben, Ad, Vá…).
   - *Jiná jména v tabulkách* jsou pro případ, že je lékař v tabulce zapsán jinak.
   - *Pracovní dny* slouží pro zkrácené úvazky (např. Čechová jen v pátek – také odhad).
@@ -202,6 +205,10 @@ souborech i ve výchozím nastavení jsou smyšlená – skutečná data jsou je
 - **Doplňování služeb – váhy**: čísla, podle kterých *Doplnit prázdné služby* vybírá lékaře
   (rovnoměrnost služeb, rovnoměrnost víkendů, penalizace služby ob den, náhoda). Tlačítko
   *Výchozí hodnoty* je vrátí na 10 / 6 / 4 / 3.
+- **Návrh Konz – váhy**: čísla, podle kterých *Navrhnout denní provoz* a *Jiná varianta* střídají
+  lékaře na Konz: Konz 1 víckrát v týdnu (60), stejná dvojice na Konz v týdnu (60), rovnoměrnost
+  Konz v týdnu (6) a v měsíci (4), stejná Konz jako předchozí den (2), náhoda u *Jiná varianta* (8).
+  Vyšší číslo = návrh se tomu víc vyhýbá.
 - **Dopoledne / odpoledne v rozpisu** (Obecné): dvě zkratky pod sebou (výchozí), samostatné
   sloupce dop./odp., nebo zápis „Luk/Hol“.
 - **Texty nepřítomností** – jak se texty z tabulky přepíšou do sloupce „Stáže, dovolená“
@@ -284,7 +291,9 @@ den po službě, kolize, Konz 1 dva dny po sobě). Mezi povolenými návrh upře
 - JIP mladšího měsíce na JIP 3 a přednostní lékaře pozic (Ad na JIP 1, Ben na JIP 2),
 - stejného lékaře celý den,
 - stálé lékaře JIP a kontinuitu JIP z předchozího dne,
-- rovnoměrné rozdělení Konz v měsíci.
+- rovnoměrné rozdělení Konz v měsíci,
+- střídání na Konz během týdne: Konz 1 nejvýš jednou za týden a pokaždé jiná dvojice Konz 1 + Konz 2,
+  pokud to provoz dovolí (váhy v *Nastavení → Návrh Konz – váhy*).
 
 Jak tyto přednosti a náhodu výběru upravit v kódu, popisuje [CHEATSHEET.md](CHEATSHEET.md).
 
@@ -321,7 +330,7 @@ Obě tlačítka (vpravo nahoře v kroku Rozpis) otevřou dialog **Export a tisk 
   - *Kontrola* – zbývající problémy.
 - **Tisk / uložit PDF** připraví rozpis na **jednu stránku A4** (sám ho zmenší, aby se vešel) a otevře
   tiskový dialog prohlížeče. Všechny řádky dní jsou stejně vysoké (jako nejvyšší řádek, např. dělený
-  den nebo zalomená poznámka). Pro PDF zvolte tiskárnu **Uložit jako PDF** (nebo *Microsoft Print to PDF*);
+  den nebo zalomená poznámka). Pod tabulkou není legenda ani vysvětlivky, jen čistá tabulka. Pro PDF zvolte tiskárnu **Uložit jako PDF** (nebo *Microsoft Print to PDF*);
   okraje a měřítko nechte *výchozí*, **Záhlaví a zápatí** vypněte. Tisk z nabídky prohlížeče (Ctrl+P)
   vytiskne totéž.
 

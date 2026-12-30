@@ -55,3 +55,16 @@ Uprava 29.11.
 - Pri generaci pdf at jsou vsechny radky jsou stejne dlouhe.
 
 - Dej mi taky do nastaveni moznost zmeny parametru Service weights. At je muzu kdyztak upravit pred vypoctem jednoduse v aplikaci.
+
+
+
+
+Uprava 27.12.
+
+- Stává se ze moc často jsou rozepisovani starší lékaři na pozici konz 1, to není úplně žádoucí - takze asi bude lepší rozdelit kompetence na konz 1 a konz 2 aby to bylo flexibilnější a obsazovat na základě toho
+
+- take se stává, ze v jednom týdnu se opakovaně vypisují na konzilia stejné dvojice lidí, bylo by lepší vice variability v konz pozicích v rámci jednoho týdne, idealne aby člověk měl v týdnu konz1 maximálně jednou, pokud to provoz dovolí
+
+- jak uz je možnost úpravy vah pro návrh rozpisu služeb, tak by bylo pěkné mit možnost tyto váhy upravovat i pro návrh rozpisu pozic konz
+
+- export do PDF: pod tabulkou není treba uvádět legendu ani vysvětlivky zkratek, pouze čistou tabulku
